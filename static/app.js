@@ -33,19 +33,32 @@
     document.documentElement.dataset.theme = clean;
     try { localStorage.setItem('kallubi_hub_theme', clean); } catch (_) {}
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', clean === 'light' ? '#F6F4EE' : '#060609');
-    const sun = $('icon-sun');
-    const moon = $('icon-moon');
-    if (sun && moon) {
-      sun.classList.toggle('hidden', clean === 'light');
-      moon.classList.toggle('hidden', clean !== 'light');
-    }
-    const bDark = $('set-theme-dark');
-    const bLight = $('set-theme-light');
-    if (bDark && bLight) {
-      bDark.classList.toggle('active', clean === 'dark');
-      bLight.classList.toggle('active', clean === 'light');
-    }
+    if (meta) meta.setAttribute('content', clean === 'light' ? '#F6F4EE' : '#08080a');
+    [['btn-theme-dark', 'btn-theme-light'], ['set-theme-dark', 'set-theme-light']].forEach(([dId, lId]) => {
+      const d = $(dId);
+      const l = $(lId);
+      if (d) d.classList.toggle('active', clean === 'dark');
+      if (l) l.classList.toggle('active', clean === 'light');
+    });
+  }
+
+  function setDrawerOpen(open) {
+    const sb = $('sidebar');
+    const bd = $('sidebar-backdrop');
+    const btn = $('btn-mobile-menu');
+    if (sb) sb.classList.toggle('open', !!open);
+    if (bd) bd.classList.toggle('hidden', !open);
+    if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+
+  function setBar(id, pct) {
+    const el = $(id);
+    if (!el) return;
+    const clamped = Math.max(0, Math.min(100, Number(pct) || 0));
+    el.style.width = clamped + '%';
+    el.classList.remove('warn', 'hot');
+    if (clamped >= 90) el.classList.add('hot');
+    else if (clamped >= 75) el.classList.add('warn');
   }
 
   function setPollingInterval(seconds) {
@@ -57,31 +70,69 @@
     pollTimer = setInterval(() => fetchStatus(false), currentPollMs);
   }
 
-  function renderThermalPill(cardId, tempId, powerId, subId, tempC, powerW) {
+  function renderThermalCard(cardId, valId, badgeId, subId, tempC, powerW, label) {
     const card = $(cardId);
     if (!card) return;
-    const tEl = $(tempId);
-    const pEl = $(powerId);
+    const vEl = $(valId);
+    const bEl = $(badgeId);
     const sEl = $(subId);
     card.classList.remove('thermal-cool', 'thermal-warm', 'thermal-hot', 'thermal-na');
 
     const hasTemp = typeof tempC === 'number' && !Number.isNaN(tempC);
     const hasPower = typeof powerW === 'number' && !Number.isNaN(powerW);
 
-    tEl.textContent = hasTemp ? (tempC.toFixed(1).replace('.0', '') + ' °C') : '— °C';
-    pEl.textContent = hasPower ? (powerW.toFixed(1).replace('.0', '') + ' W') : '— W';
+    if (vEl) vEl.textContent = hasTemp ? (tempC.toFixed(1).replace('.0', '') + ' °C') : '— °C';
 
     if (hasTemp) {
-      if (tempC >= 80) card.classList.add('thermal-hot');
-      else if (tempC >= 65) card.classList.add('thermal-warm');
-      else card.classList.add('thermal-cool');
-      sEl.textContent = hasPower ? 'Live · Linux Sensor' : 'Temp Live · Power N/A';
-    } else if (hasPower) {
-      card.classList.add('thermal-cool');
-      sEl.textContent = 'Power Live · Temp N/A';
+      if (tempC > 80) {
+        card.classList.add('thermal-hot');
+        if (bEl) bEl.textContent = tr('temp_hot', 'Hoch');
+      } else if (tempC >= 65) {
+        card.classList.add('thermal-warm');
+        if (bEl) bEl.textContent = tr('temp_warm', 'Erhöht');
+      } else {
+        card.classList.add('thermal-cool');
+        if (bEl) bEl.textContent = tr('temp_cool', 'Normal');
+      }
+      if (sEl) {
+        sEl.textContent = hasPower
+          ? (label + ' · ' + powerW.toFixed(1).replace('.0', '') + ' W')
+          : (label + ' · Live-Sensor aktiv');
+      }
     } else {
       card.classList.add('thermal-na');
-      sEl.textContent = tr('sensor_na', 'Sensor nicht verfügbar');
+      if (bEl) bEl.textContent = tr('temp_na', 'Kein Sensor');
+      if (sEl) sEl.textContent = tr('sensor_na', 'Sensor nicht verfügbar');
+    }
+  }
+
+  function renderPowerCard(cpuW, gpuW) {
+    const card = $('thermal-power-card');
+    if (!card) return;
+    const hasCpu = typeof cpuW === 'number' && !Number.isNaN(cpuW);
+    const hasGpu = typeof gpuW === 'number' && !Number.isNaN(gpuW);
+    const totalEl = $('total-power-val');
+    const subEl = $('power-breakdown-sub');
+    const cpuLegacy = $('cpu-power-val');
+    const gpuLegacy = $('gpu-power-val');
+
+    if (cpuLegacy) cpuLegacy.textContent = hasCpu ? (cpuW.toFixed(1).replace('.0', '') + ' W') : '— W';
+    if (gpuLegacy) gpuLegacy.textContent = hasGpu ? (gpuW.toFixed(1).replace('.0', '') + ' W') : '— W';
+
+    card.classList.remove('thermal-power-ok', 'thermal-na');
+    if (hasCpu || hasGpu) {
+      const sum = (hasCpu ? cpuW : 0) + (hasGpu ? gpuW : 0);
+      card.classList.add('thermal-power-ok');
+      if (totalEl) totalEl.textContent = sum.toFixed(1).replace('.0', '') + ' W';
+      if (subEl) {
+        const cStr = hasCpu ? ('CPU ' + cpuW.toFixed(1).replace('.0', '') + ' W') : 'CPU —';
+        const gStr = hasGpu ? ('GPU ' + gpuW.toFixed(1).replace('.0', '') + ' W') : 'GPU —';
+        subEl.textContent = cStr + ' · ' + gStr;
+      }
+    } else {
+      card.classList.add('thermal-na');
+      if (totalEl) totalEl.textContent = '— W';
+      if (subEl) subEl.textContent = tr('power_na', 'Kein Watt-Sensor');
     }
   }
 
@@ -91,15 +142,15 @@
     const vram = $('activity-vram');
     if (!pill || !txt) return;
     const act = data.llm_activity || {};
-    pill.classList.remove('is-idle', 'is-busy', 'is-image', 'is-offline');
+    pill.classList.remove('is-idle', 'is-busy', 'is-comfy', 'is-offline');
 
     const modelShort = act.model ? String(act.model).split('/').pop().slice(0, 22) : '';
     if (act.state === 'active' || act.busy) {
       pill.classList.add('is-busy');
       txt.textContent = (modelShort ? modelShort + ' · ' : '') + tr('activity_busy', 'Rechnet aktiv');
-    } else if (act.state === 'image') {
-      pill.classList.add('is-image');
-      txt.textContent = tr('activity_image', 'Bild-Modus');
+    } else if (act.state === 'comfyui') {
+      pill.classList.add('is-comfy');
+      txt.textContent = tr('activity_comfy', 'ComfyUI-Modus');
     } else if (act.state === 'idle') {
       pill.classList.add('is-idle');
       txt.textContent = (modelShort ? modelShort + ' · ' : '') + tr('activity_idle', 'Bereit');
@@ -184,6 +235,7 @@
     document.querySelectorAll('.tab-panel').forEach((p) => {
       p.classList.toggle('active', p.id === 'panel-' + name);
     });
+    setDrawerOpen(false);
     if (name === 'settings' && !draftConfig) {
       loadConfigIntoSettings();
     }
@@ -216,6 +268,7 @@
     // Topbar
     document.title = data.title || 'Kallubi AI Hub';
     $('brand-title').innerHTML = renderBrandTitle(data.title);
+    if ($('mobile-brand-title')) $('mobile-brand-title').textContent = data.title || 'Kallubi AI Hub';
     const badgeEl = $('brand-badge');
     if (data.badge) {
       badgeEl.textContent = data.badge;
@@ -251,18 +304,19 @@
     const sp = $('status-pill');
     const spText = $('status-pill-text');
     const activeProfile = (data.profiles || []).find((p) => p.id === data.active_profile_id);
+    const spSub = $('sidebar-profile-line');
     if (data.total_count === 0) {
-      sp.className = 'status-pill gold';
-      spText.textContent = 'BEREIT · SCAN';
+      sp.className = 'sidebar-status gold';
+      spText.textContent = tr('status_online', 'Online');
+      if (spSub) spSub.textContent = tr('btn_scan', 'System scannen');
     } else if (data.active_count === 0) {
-      sp.className = 'status-pill warn';
-      spText.textContent = '0 / ' + data.total_count + ' AKTIV';
-    } else if (activeProfile) {
-      sp.className = 'status-pill';
-      spText.textContent = 'ONLINE · ' + activeProfile.name.toUpperCase();
+      sp.className = 'sidebar-status warn';
+      spText.textContent = '0 / ' + data.total_count + ' aktiv';
+      if (spSub) spSub.textContent = activeProfile ? activeProfile.name : (data.host || 'Lokal');
     } else {
-      sp.className = 'status-pill';
-      spText.textContent = 'ONLINE · ' + data.active_count + '/' + data.total_count;
+      sp.className = 'sidebar-status';
+      spText.textContent = tr('status_online', 'Online') + ' · ' + data.active_count + '/' + data.total_count;
+      if (spSub) spSub.textContent = activeProfile ? activeProfile.name : (data.active_model || (data.host || 'Lokal'));
     }
 
     const mp = $('model-pill');
@@ -284,7 +338,7 @@
     if (data.show_mode_switcher && data.profiles && data.profiles.length > 0) {
       profilesBox.classList.remove('hidden');
       actionsBox.classList.add('hidden');
-      hb.className = 'mode-badge ok';
+      hb.className = 'eyebrow-pill';
       hb.textContent = activeProfile ? activeProfile.name.toUpperCase() : 'PROFIL BEREIT';
       $('hero-title').textContent = activeProfile
         ? activeProfile.name + ' aktiv'
@@ -295,7 +349,7 @@
 
       profilesBox.innerHTML = data.profiles.map((p) => {
         const isAct = p.id === data.active_profile_id;
-        return '<button class="mode-btn' + (isAct ? ' active' : '') + '" type="button" data-switch-profile="' + esc(p.id) + '">'
+        return '<button class="profile-btn' + (isAct ? ' active' : '') + '" type="button" data-switch-profile="' + esc(p.id) + '">'
           + (ICONS[p.icon] || ICONS.spark)
           + '<span>' + esc(p.name) + '</span></button>';
       }).join('');
@@ -324,7 +378,7 @@
       profilesBox.classList.add('hidden');
       actionsBox.classList.remove('hidden');
       if (data.total_count === 0) {
-        hb.className = 'mode-badge gold';
+        hb.className = 'eyebrow-pill';
         hb.textContent = 'ERSTEINRICHTUNG';
         $('hero-title').textContent = 'Bereit für deine lokalen KI-Werkzeuge';
         $('hero-sub').textContent = 'Starte die Auto-Erkennung, um Ollama, Open WebUI, ComfyUI, n8n & Co. automatisch einzubinden.';
@@ -341,66 +395,74 @@
     // Onboarding empty state
     $('onboarding-card').classList.toggle('hidden', data.total_count > 0);
 
-    // Quick-Launch Grid
+    // Quick-Launch Grid (configured services + Voice & System-Diagnose)
     const quickServices = (data.services || []).filter((s) => s.show_in_quick);
     const qSec = $('quick-section');
     const qGrid = $('quick-grid');
-    if (quickServices.length > 0) {
-      qSec.classList.remove('hidden');
-      const host = window.location.hostname || '127.0.0.1';
-      const hasProxy = data.proxy_port_map && Object.keys(data.proxy_port_map).length > 0 && host !== '127.0.0.1' && host !== 'localhost';
-      $('access-hint').textContent = host + ' · ' + (hasProxy ? 'LAN-Proxy aktiv' : 'Direktzugriff');
+    qSec.classList.remove('hidden');
+    const host = window.location.hostname || '127.0.0.1';
+    const hasProxy = data.proxy_port_map && Object.keys(data.proxy_port_map).length > 0 && host !== '127.0.0.1' && host !== 'localhost';
+    $('access-hint').textContent = host + ' · ' + (hasProxy ? 'LAN-Proxy aktiv' : 'Direktzugriff');
 
-      qGrid.innerHTML = quickServices.map((s) => {
-        const res = resolveServiceUrl(s, data.proxy_port_map);
-        const isOnline = s.state === 'active';
-        const isPaused = !!s.paused_by_profile;
-        const stClass = isOnline ? 'online' : (isPaused ? 'paused' : 'offline');
-        const stLabel = isOnline ? 'Online' : (isPaused ? 'Im Profil pausiert' : 'Offline');
-        const iconSvg = ICONS[s.icon] || ICONS.server;
+    const svcTiles = quickServices.map((s) => {
+      const res = resolveServiceUrl(s, data.proxy_port_map);
+      const isOnline = s.state === 'active';
+      const isPaused = !!s.paused_by_profile;
+      const pillClass = isOnline ? 'active' : (isPaused ? 'inactive' : 'failed');
+      const stLabel = isOnline ? 'Online' : (isPaused ? 'Pausiert' : 'Offline');
+      const iconSvg = ICONS[s.icon] || ICONS.server;
 
-        if (isPaused && s.profile_id) {
-          return '<button class="quick-tile paused" type="button" data-paused-svc="' + esc(s.id) + '" data-target-profile="' + esc(s.profile_id) + '" data-direct-href="' + esc(res.href || '') + '">'
-            + '<div class="qt-top"><div class="qt-icon">' + iconSvg + '</div>'
-            + '<span class="qt-status paused"><span class="qt-status-dot"></span>' + esc(stLabel) + '</span></div>'
-            + '<div class="qt-body"><h4>' + esc(s.name) + '</h4><p>' + esc(s.description || s.category) + '</p></div>'
-            + '<div class="qt-foot"><span class="qt-port">1-Klick Umschalten</span><span class="arrow">Aktivieren →</span></div>'
-            + '</button>';
+      if (isPaused && s.profile_id) {
+        return '<button class="quick-tile" type="button" data-paused-svc="' + esc(s.id) + '" data-target-profile="' + esc(s.profile_id) + '" data-direct-href="' + esc(res.href || '') + '">'
+          + '<div class="quick-tile-top"><div class="quick-icon">' + iconSvg + '</div>'
+          + '<span class="state-pill inactive">' + esc(stLabel) + '</span></div>'
+          + '<div><h3 class="quick-name">' + esc(s.name) + '</h3><p class="quick-desc">' + esc(s.description || s.category) + '</p></div>'
+          + '<div class="quick-foot"><span>1-Klick Umschalten</span><span class="quick-arrow">Aktivieren →</span></div>'
+          + '</button>';
+      }
+      const tagOpen = res.href
+        ? '<a class="quick-tile" href="' + esc(res.href) + '" target="_blank" rel="noopener">'
+        : '<button class="quick-tile" type="button" data-open-diag="1">';
+      const tagClose = res.href ? '</a>' : '</button>';
+      return tagOpen
+        + '<div class="quick-tile-top"><div class="quick-icon">' + iconSvg + '</div>'
+        + '<span class="state-pill ' + pillClass + '">' + esc(stLabel) + '</span></div>'
+        + '<div><h3 class="quick-name">' + esc(s.name) + '</h3><p class="quick-desc">' + esc(s.description || s.category) + '</p></div>'
+        + '<div class="quick-foot"><span class="mono">' + esc(res.portLabel) + '</span><span class="quick-arrow">' + (res.href ? 'Öffnen →' : 'Diagnose →') + '</span></div>'
+        + tagClose;
+    });
+
+    const diagTile = '<button class="quick-tile" type="button" data-open-diag="1">'
+      + '<div class="quick-tile-top"><div class="quick-icon">' + ICONS.voice + '</div>'
+      + '<span class="state-pill active">' + esc(tr('btn_diagnose', 'Diagnose')) + '</span></div>'
+      + '<div><h3 class="quick-name">' + esc(tr('quick_diag_name', 'Voice & System-Diagnose')) + '</h3>'
+      + '<p class="quick-desc">' + esc(tr('quick_diag_desc', 'Ports, Dienste & Hardware-Sensoren prüfen')) + '</p></div>'
+      + '<div class="quick-foot"><span>Live-Prüfung</span><span class="quick-arrow">Starten →</span></div>'
+      + '</button>';
+
+    qGrid.innerHTML = svcTiles.join('') + diagTile;
+
+    qGrid.querySelectorAll('[data-paused-svc]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const svc = (data.services || []).find((x) => x.id === btn.dataset.pausedSvc);
+        const targetProf = (data.profiles || []).find((x) => x.id === btn.dataset.targetProfile);
+        pendingSwitchProfileId = btn.dataset.targetProfile;
+        $('profile-modal-title').textContent = (svc ? svc.name : 'Dienst') + ' pausiert';
+        $('profile-modal-sub').textContent = 'Gehört zum Profil „' + (targetProf ? targetProf.name : pendingSwitchProfileId) + '“';
+        $('profile-modal-copy').textContent = 'Möchtest du jetzt mit 1 Klick in das Profil „' + (targetProf ? targetProf.name : pendingSwitchProfileId) + '“ wechseln, damit genügend Grafikspeicher frei ist?';
+        const direct = $('profile-direct-link');
+        if (btn.dataset.directHref) {
+          direct.href = btn.dataset.directHref;
+          direct.classList.remove('hidden');
+        } else {
+          direct.classList.add('hidden');
         }
-        const tagOpen = res.href
-          ? '<a class="quick-tile" href="' + esc(res.href) + '" target="_blank" rel="noopener">'
-          : '<button class="quick-tile" type="button" data-open-diag="1">';
-        const tagClose = res.href ? '</a>' : '</button>';
-        return tagOpen
-          + '<div class="qt-top"><div class="qt-icon">' + iconSvg + '</div>'
-          + '<span class="qt-status ' + stClass + '"><span class="qt-status-dot"></span>' + esc(stLabel) + '</span></div>'
-          + '<div class="qt-body"><h4>' + esc(s.name) + '</h4><p>' + esc(s.description || s.category) + '</p></div>'
-          + '<div class="qt-foot"><span class="qt-port">' + esc(res.portLabel) + '</span><span class="arrow">' + (res.href ? 'Öffnen →' : 'Diagnose →') + '</span></div>'
-          + tagClose;
-      }).join('');
-
-      qGrid.querySelectorAll('[data-paused-svc]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const svc = (data.services || []).find((x) => x.id === btn.dataset.pausedSvc);
-          const targetProf = (data.profiles || []).find((x) => x.id === btn.dataset.targetProfile);
-          pendingSwitchProfileId = btn.dataset.targetProfile;
-          $('profile-modal-title').textContent = (svc ? svc.name : 'Dienst') + ' pausiert';
-          $('profile-modal-sub').textContent = 'Gehört zum Profil „' + (targetProf ? targetProf.name : pendingSwitchProfileId) + '“';
-          $('profile-modal-copy').textContent = 'Möchtest du jetzt mit 1 Klick in das Profil „' + (targetProf ? targetProf.name : pendingSwitchProfileId) + '“ wechseln, damit genügend Grafikspeicher frei ist?';
-          const direct = $('profile-direct-link');
-          if (btn.dataset.directHref) {
-            direct.href = btn.dataset.directHref;
-            direct.classList.remove('hidden');
-          } else {
-            direct.classList.add('hidden');
-          }
-          openModal('profile-modal');
-        });
+        const bw = $('switch-busy-warn');
+        if (bw) bw.classList.toggle('hidden', !(data.llm_activity && data.llm_activity.busy));
+        openModal('profile-modal');
       });
-      qGrid.querySelectorAll('[data-open-diag]').forEach((b) => b.addEventListener('click', openDiagnostics));
-    } else {
-      qSec.classList.add('hidden');
-    }
+    });
+    qGrid.querySelectorAll('[data-open-diag]').forEach((b) => b.addEventListener('click', openDiagnostics));
 
     // Services List
     $('svc-count').textContent = data.active_count + ' / ' + data.total_count + ' aktiv';
@@ -422,38 +484,48 @@
       }).join('');
     }
 
-    // Telemetry Rings
+    // Telemetry Bars & Thermal/Power Trio
     const sys = data.system || {};
     $('uptime-pill').textContent = 'Uptime ' + formatUptime(sys.uptime_s);
 
     const hasVram = hw.vram_pct != null && hw.vram_total_gb != null;
     $('gauge-card-vram').classList.toggle('hidden', !hasVram);
-    $('gauges-row').classList.toggle('four-col', hasVram);
     if (hasVram) {
-      setRing('ring-vram', hw.vram_pct);
+      setBar('bar-vram', hw.vram_pct);
       $('pct-vram').textContent = hw.vram_pct + '%';
       $('sub-vram').textContent = hw.vram_used_gb + ' / ' + hw.vram_total_gb + ' GB';
     }
 
-    setRing('ring-ram', sys.ram_pct);
+    setBar('bar-ram', sys.ram_pct);
     $('pct-ram').textContent = (sys.ram_pct || 0) + '%';
     $('sub-ram').textContent = (sys.ram_used_gb || 0) + ' / ' + (sys.ram_total_gb || 0) + ' GB';
 
-    setRing('ring-disk', sys.disk_pct);
+    setBar('bar-cpu', sys.cpu_pct);
+    $('pct-cpu').textContent = (sys.cpu_pct || 0) + '%';
+    $('sub-cpu').textContent = 'Load ' + (sys.load_1m || 0) + ' · ' + (sys.cpus || 1) + ' Threads';
+
+    setBar('bar-disk', sys.disk_pct);
     $('pct-disk').textContent = (sys.disk_pct || 0) + '%';
     $('sub-disk').textContent = (sys.disk_used_gb || 0) + ' / ' + (sys.disk_total_gb || 0) + ' GB';
 
-    setRing('ring-cpu', sys.cpu_pct);
-    $('pct-cpu').textContent = (sys.cpu_pct || 0) + '%';
-    $('sub-cpu').textContent = 'Load ' + (sys.load_1m || 0) + ' (' + (sys.cpus || 1) + 'T)';
+    if (sys.data_disk_available && sys.data_disk_total_gb != null) {
+      setBar('bar-data-disk', sys.data_disk_pct);
+      $('pct-data-disk').textContent = (sys.data_disk_pct || 0) + '%';
+      $('sub-data-disk').textContent = sys.data_disk_used_gb + ' / ' + sys.data_disk_total_gb + ' GB';
+    } else {
+      setBar('bar-data-disk', 0);
+      $('pct-data-disk').textContent = '—';
+      $('sub-data-disk').textContent = tr('disk_not_mounted', 'Nicht eingebunden');
+    }
 
-    $('meta-left-label').textContent = activeProfile ? 'Aktives Profil' : 'Hardware';
+    $('meta-left-label').textContent = activeProfile ? tr('profile_active', 'Aktives Profil') : tr('meta_hardware', 'Hardware');
     $('meta-left-val').textContent = activeProfile ? activeProfile.name : (hw.display_label || hw.name || '—');
     $('meta-host').textContent = data.host || '—';
 
-    // Thermal & Power Telemetry (real Linux sensors only, honest N/A fallback)
-    renderThermalPill('thermal-cpu-card', 'cpu-temp-val', 'cpu-power-val', 'cpu-thermal-sub', sys.cpu_temp_c, sys.cpu_power_w);
-    renderThermalPill('thermal-gpu-card', 'gpu-temp-val', 'gpu-power-val', 'gpu-thermal-sub', sys.gpu_temp_c, sys.gpu_power_w);
+    // Thermal & Power Trio (real Linux sensors only, honest N/A fallback)
+    renderThermalCard('thermal-cpu-card', 'cpu-temp-val', 'cpu-temp-badge', 'cpu-thermal-sub', sys.cpu_temp_c, sys.cpu_power_w, 'CPU');
+    renderThermalCard('thermal-gpu-card', 'gpu-temp-val', 'gpu-temp-badge', 'gpu-thermal-sub', sys.gpu_temp_c, sys.gpu_power_w, 'GPU');
+    renderPowerCard(sys.cpu_power_w, sys.gpu_power_w);
 
     // Live LLM Activity Pill
     renderActivityPill(data);
@@ -475,7 +547,7 @@
       renderStatus(data);
     } catch (e) {
       if (mySeq !== statusSeq) return;
-      $('status-pill').className = 'status-pill warn';
+      $('status-pill').className = 'sidebar-status warn';
       $('status-pill-text').textContent = 'OFFLINE';
     } finally {
       if (spin) setTimeout(() => btn.classList.remove('spin'), 320);
@@ -1037,13 +1109,23 @@
     if (pid) await handleProfileSwitch(pid);
   });
 
-  // ==================== PWA & INIT ====================
+  // ==================== PWA & INIT (Cache Reset) ====================
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('/sw.js').catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=1.0.0').then((reg) => {
+      if (reg && reg.update) reg.update().catch(() => {});
+    }).catch(() => {});
   }
 
+  // Mobile Drawer & Sidebar Theme Controls
+  if ($('btn-mobile-menu')) $('btn-mobile-menu').addEventListener('click', () => setDrawerOpen(true));
+  if ($('btn-sidebar-close')) $('btn-sidebar-close').addEventListener('click', () => setDrawerOpen(false));
+  if ($('sidebar-backdrop')) $('sidebar-backdrop').addEventListener('click', () => setDrawerOpen(false));
+  if ($('btn-mobile-refresh')) $('btn-mobile-refresh').addEventListener('click', () => fetchStatus(true));
+  if ($('btn-theme-dark')) $('btn-theme-dark').addEventListener('click', () => applyTheme('dark'));
+  if ($('btn-theme-light')) $('btn-theme-light').addEventListener('click', () => applyTheme('light'));
 
-  // ==================== V4 THEME, LANGUAGE & SETTINGS EVENTS ====================
+
+  // ==================== THEME, LANGUAGE & SETTINGS EVENTS ====================
   if ($('btn-theme')) {
     $('btn-theme').addEventListener('click', () => applyTheme(getTheme() === 'dark' ? 'light' : 'dark'));
   }

@@ -1,81 +1,38 @@
-# Kallubi AI Hub v4
+# Kallubi AI Hub
 
-Lokal-first PWA-Dashboard für selbst gehostete KI-Stacks (LLM, ComfyUI, Sprache, Workflows). Ein einziger Server (`hub_server.py`), Python 3.9+ mit nur Standardbibliothek – keine pip-Pakete nötig.
+**v1.0.0** · Apache-2.0
+
+Ein schlankes Local-First-Cockpit für selbst gehostete KI-Werkzeuge. Es läuft als einzelne Serverdatei (`hub_server.py`) auf der Python-3-Standardbibliothek, pip-Pakete braucht man also keine.
+
+## Funktionen
+
+- **Flaggschiff-Sidebar-Design** mit zwei Themes: **Obsidian Dunkel** und **Alabaster Hell**. Das Layout passt sich an Desktop, Tablet und Smartphone an.
+- **10 Oberflächensprachen:** Deutsch, Englisch, Spanisch, Französisch, Italienisch, Portugiesisch, Niederländisch, Polnisch, Türkisch und Japanisch.
+- **Hardware-Telemetrie:** RAM, CPU- und GPU-Last, GPU-VRAM, **CPU- und GPU-Temperatur** sowie **Leistungsaufnahme in Watt**, soweit das System sie bereitstellt.
+- **Datenpartition-Telemetrie:** belegter und freier Speicher auf der Systemplatte und auf weiteren Datenpartitionen.
+- **Automatische Erkennung** lokaler Ports, `systemd`-Dienste und Docker-Container. Angezeigt wird nur, was wirklich installiert ist.
+- **Dienst-Starter:** Schnellstart-Kacheln, Live-Status sowie Start und Stopp per Klick.
+- **GPU-Modus-Umschalter:** frei konfigurierbare Arbeitsprofile, zum Beispiel Chat oder Bildgenerierung. Der Umschalter lässt sich ausblenden.
+- **Einstellungen im Browser:** Dienste ein- und ausblenden, umbenennen und hinzufügen (`url`, `systemd`, `docker`), Proxy-Ports zuordnen und einen optionalen Webhook einrichten.
+- **Diagnose** mit verständlichen Lösungstipps.
+- **Als PWA installierbar** auf Windows, macOS, Linux, Android und Tablets.
 
 ## Schnellstart
 
+Voraussetzung: **Python 3.9+**
+
 ```bash
-git clone https://github.com/<your-user>/kallubi-ai-hub.git
+git clone https://github.com/Kallubi/kallubi-ai-hub.git
 cd kallubi-ai-hub
 python3 hub_server.py
 ```
 
-Dann im Browser öffnen: `http://localhost:3090`
+Danach `http://localhost:3090` im Browser öffnen. Beim ersten Start legt der Hub aus den erkannten Diensten eine lokale `hub-config.json` an. Diese Datei steht in `.gitignore`, eine Vorlage liegt als `hub-config.example.json` bei.
 
-Für den Betrieb wird LAN-Nutzung oder ein Reverse Proxy mit Zugangsschutz empfohlen.
+## Sicherheit
 
-## Konfiguration
-
-Die Konfiguration liegt in `hub-config.json` – wird beim ersten Start automatisch aus erkannten Diensten erstellt und steht in `.gitignore`. Eine Vorlage `hub-config.example.json` ist enthalten.
-
-Umgebungsvariablen:
-
-| Variable | Funktion |
-|---|---|
-| `HUB_PORT` | Port (Default: 3090) |
-| `HUB_BIND` | Bind-Adresse (Default: `0.0.0.0`) |
-| `HUB_CONFIG_PATH` | Pfad zur Konfigurationsdatei |
-| `HUB_NO_AUTOSAVE=1` | Deaktiviert automatisches Speichern |
-| `HUB_WEBHOOK_TOKEN` | Token für Webhooks |
-
-## Automatische Dienste-Erkennung
-
-Kallubi AI Hub erkennt laufende Dienste anhand ihrer Ports, systemd-Units und Docker-Container:
-
-| Dienst | Ports |
-|---|---|
-| Ollama | 11434 |
-| llama.cpp | 8080 / 8000 |
-| vLLM | 8000 |
-| LM Studio | 1234 |
-| LocalAI | 8080 |
-| Open WebUI | 3000 |
-| AnythingLLM | 3001 |
-| LibreChat | 3080 |
-| ComfyUI | 8188 |
-| Automatic1111 / Forge | 7860 |
-| n8n | 5678 |
-| Flowise | 3000 |
-| Whisper / TTS | 8002 / 8880 |
-
-## Hardware-Telemetrie
-
-Je nach verfügbarer Hardware werden ausgelesen:
-
-- **RAM**, **Disk**, **CPU**-Auslastung
-- **GPU-VRAM** via `nvidia-smi` (NVIDIA), `rocm-smi` (AMD), `xpu-smi`/`lspci`/`drm` (Intel), `sysctl` (Apple Silicon), CPU-Fallback
-- **CPU/GPU-Temperatur** via hwmon/thermal zones
-- **Leistungsaufnahme** in Watt (wenn aus Energiezählern lesbar)
-
-Das Frontend fragt `/api/status` alle 10 Sekunden ab.
-
-## Arbeitsmodi / GPU-Profile
-
-Konfigurierbare Profile, die jeweils einen optionalen Skript-Befehl ausführen oder Dienste starten/stoppen können. Der Profil-Switcher kann ausgeblendet werden.
-
-## Einstellungen im Browser
-
-Im Settings-Tab lassen sich Dienste ein-/ausblenden, umbenennen und hinzufügen (per URL, systemd oder Docker), Proxy-Port-Mapping und optionale Webhooks konfigurieren. Diagnostics liefern Tipps in verständlicher Sprache.
-
-## UI
-
-- **10 Sprachen:** Deutsch, Englisch, Spanisch, Französisch, Italienisch, Portugiesisch, Niederländisch, Polnisch, Türkisch, Japanisch
-- **Dark- und Light-Theme** (im Browser gespeichert)
-- **Responsive** für Desktop, Tablet und Smartphone
-- Als **PWA installierbar** (`manifest.json`, `sw.js`)
+Der Hub hat keinen eingebauten Login. Betreibe ihn im LAN oder hinter einem Reverse Proxy mit Zugriffsschutz. Webhook-Tokens zeigt das Frontend nie an, du kannst sie stattdessen über `HUB_WEBHOOK_TOKEN` hinterlegen. Siehe [SECURITY.md](SECURITY.md).
 
 ## Lizenz
 
-Apache License 2.0 – siehe [LICENSE](LICENSE).
-
-Installation & Betrieb: siehe [INSTALL.de.md](INSTALL.de.md).
+Apache License 2.0. Siehe [LICENSE](LICENSE).

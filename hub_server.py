@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Kallubi AI Hub v4.0 - Universal Local AI Cockpit (stdlib-only).
+"""Kallubi AI Hub 1.0 - Flagship Local AI Cockpit (stdlib-only).
 
 Zero external dependencies (Python 3.9+ stdlib only).
 Configuration is stored locally in hub-config.json (ignored by git).
@@ -32,7 +32,7 @@ ALLOWED_KINDS = ("url", "systemd", "docker")
 ALLOWED_CATEGORIES = ("chat", "llm", "image", "automation", "voice", "api", "system", "other")
 ALLOWED_ICONS = ("chat", "cpu", "image", "flow", "voice", "api", "shield", "server", "spark", "wrench")
 
-SW_JS = """const CACHE = 'kallubi-hub-v4';
+SW_JS = """const CACHE = 'kallubi-hub-v1';
 const PRECACHE = ['/static/k-logo.png', '/icon-192.png', '/icon-512.png', '/icon.svg'];
 
 self.addEventListener('install', (e) => {
@@ -44,9 +44,8 @@ self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys().then((keys) =>
       Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))
-    )
+    ).then(() => self.clients.claim())
   );
-  self.clients.claim();
 });
 
 self.addEventListener('fetch', (e) => {
@@ -55,7 +54,7 @@ self.addEventListener('fetch', (e) => {
     return;
   }
   e.respondWith(
-    fetch(e.request)
+    fetch(e.request, { cache: 'no-cache' })
       .then((res) => {
         if (res && res.ok) {
           const clone = res.clone();
@@ -69,8 +68,8 @@ self.addEventListener('fetch', (e) => {
 """
 
 STATIC_FILES = {
-    "/static/app.css": ("app.css", "text/css; charset=utf-8"),
-            "/static/v4-theme.css": ("v4-theme.css", "text/css; charset=utf-8"),
+    "/static/flagship.css": ("flagship.css", "text/css; charset=utf-8"),
+    "/static/app.css": ("flagship.css", "text/css; charset=utf-8"),
     "/static/i18n.js": ("i18n.js", "application/javascript; charset=utf-8"),
             "/static/app.js": ("app.js", "application/javascript; charset=utf-8"),
     "/static/k-logo.png": ("k-logo.png", "image/png"),
@@ -87,7 +86,7 @@ KNOWN_TOOLS = [
     {
         "id": "ollama",
         "name": "Ollama",
-        "description": "Local LLM engine",
+        "description": "Lokale LLM-Engine",
         "category": "llm",
         "ports": [11434],
         "units": ["ollama"],
@@ -99,13 +98,13 @@ KNOWN_TOOLS = [
         "fingerprint": "ollama",
     },
     {
-        "id": "openai-server",
-        "name": "OpenAI-compatible server",
-        "description": "Local LLM engine (OpenAI API)",
+        "id": "xe-serve",
+        "name": "xe-serve",
+        "description": "Lokale LLM-Engine (OpenAI-API)",
         "category": "llm",
         "ports": [8000],
-        "units": ["openai-server"],
-        "docker_hints": [],
+        "units": ["xe-serve"],
+        "docker_hints": ["xe-serve"],
         "health_path": "/v1/models",
         "icon": "cpu",
         "show_in_quick": False,
@@ -115,7 +114,7 @@ KNOWN_TOOLS = [
     {
         "id": "vllm",
         "name": "vLLM",
-        "description": "High-throughput LLM server",
+        "description": "High-Throughput LLM-Server",
         "category": "llm",
         "ports": [8000],
         "units": ["vllm"],
@@ -129,7 +128,7 @@ KNOWN_TOOLS = [
     {
         "id": "llama-cpp",
         "name": "llama.cpp Server",
-        "description": "Lightweight GGUF LLM server",
+        "description": "Leichtgewichtiger GGUF LLM-Server",
         "category": "llm",
         "ports": [8080, 8000],
         "units": ["llama-server", "llama-cpp", "llamacpp"],
@@ -143,7 +142,7 @@ KNOWN_TOOLS = [
     {
         "id": "lm-studio",
         "name": "LM Studio API",
-        "description": "Local LM Studio server",
+        "description": "Lokaler LM Studio Server",
         "category": "llm",
         "ports": [1234],
         "units": [],
@@ -157,7 +156,7 @@ KNOWN_TOOLS = [
     {
         "id": "localai",
         "name": "LocalAI",
-        "description": "OpenAI-compatible local AI server",
+        "description": "OpenAI-kompatibler lokaler KI-Server",
         "category": "llm",
         "ports": [8080],
         "units": ["localai"],
@@ -171,7 +170,7 @@ KNOWN_TOOLS = [
     {
         "id": "open-webui",
         "name": "Open WebUI",
-        "description": "Local AI chat & documents",
+        "description": "Lokaler KI-Chat & Dokumente",
         "category": "chat",
         "ports": [3000, 3080, 8080],
         "units": ["open-webui", "openwebui"],
@@ -185,7 +184,7 @@ KNOWN_TOOLS = [
     {
         "id": "anythingllm",
         "name": "AnythingLLM",
-        "description": "Chat & knowledge base (RAG)",
+        "description": "Chat & Wissensdatenbank (RAG)",
         "category": "chat",
         "ports": [3001],
         "units": ["anythingllm"],
@@ -199,7 +198,7 @@ KNOWN_TOOLS = [
     {
         "id": "librechat",
         "name": "LibreChat",
-        "description": "Multi-model AI chat interface",
+        "description": "Multi-Modell KI-Chat-Oberflaeche",
         "category": "chat",
         "ports": [3080],
         "units": ["librechat"],
@@ -213,7 +212,7 @@ KNOWN_TOOLS = [
     {
         "id": "sillytavern",
         "name": "SillyTavern",
-        "description": "Advanced chat interface",
+        "description": "Erweiterte Chat-Oberflaeche",
         "category": "chat",
         "ports": [8000],
         "units": ["sillytavern"],
@@ -227,7 +226,7 @@ KNOWN_TOOLS = [
     {
         "id": "comfyui",
         "name": "ComfyUI Studio",
-        "description": "Local image & video generation",
+        "description": "Lokale Bild- & Videogenerierung",
         "category": "image",
         "ports": [8188],
         "units": ["comfyui"],
@@ -241,7 +240,7 @@ KNOWN_TOOLS = [
     {
         "id": "a1111",
         "name": "Stable Diffusion WebUI",
-        "description": "Automatic1111 / Forge image generator",
+        "description": "Automatic1111 / Forge Bildgenerator",
         "category": "image",
         "ports": [7860],
         "units": ["stable-diffusion", "sd-webui", "forge"],
@@ -255,7 +254,7 @@ KNOWN_TOOLS = [
     {
         "id": "n8n",
         "name": "n8n Workflows",
-        "description": "Local automations & flows",
+        "description": "Lokale Automationen & Flows",
         "category": "automation",
         "ports": [5678],
         "units": ["n8n"],
@@ -269,7 +268,7 @@ KNOWN_TOOLS = [
     {
         "id": "flowise",
         "name": "Flowise",
-        "description": "Visual AI workflow builder",
+        "description": "Visueller KI-Workflow-Builder",
         "category": "automation",
         "ports": [3000],
         "units": ["flowise"],
@@ -282,11 +281,11 @@ KNOWN_TOOLS = [
     },
     {
         "id": "voice",
-        "name": "Voice & speech service",
-        "description": "Local text-to-speech / speech recognition",
+        "name": "Voice & Sprachdienst",
+        "description": "Lokale Sprachausgabe / Spracherkennung",
         "category": "voice",
         "ports": [8002, 8880],
-        "units": ["whisper", "kokoro", "piper"],
+        "units": ["voice", "whisper", "kokoro", "piper"],
         "docker_hints": ["whisper", "kokoro", "openedai-speech", "piper"],
         "health_path": "/",
         "icon": "voice",
@@ -296,11 +295,11 @@ KNOWN_TOOLS = [
     },
     {
         "id": "api-proxy",
-        "name": "Local API proxy",
-        "description": "Protected local API endpoint",
+        "name": "Lokaler API-Proxy",
+        "description": "Geschuetzter lokaler API-Endpunkt",
         "category": "api",
         "ports": [8001],
-        "units": ["api-proxy"],
+        "units": ["llm-api-proxy"],
         "docker_hints": [],
         "health_path": "/v1/models",
         "icon": "api",
@@ -311,10 +310,10 @@ KNOWN_TOOLS = [
     {
         "id": "watchdog",
         "name": "System-Watchdog",
-        "description": "Automatic service watchdog",
+        "description": "Automatischer Dienst-Waechter",
         "category": "system",
         "ports": [],
-        "units": ["watchdog.timer"],
+        "units": ["hub-watchdog.timer"],
         "docker_hints": [],
         "health_path": "",
         "icon": "shield",
@@ -328,19 +327,6 @@ KNOWN_TOOLS = [
 def slugify(text, fallback="item"):
     s = re.sub(r"[^a-z0-9_-]+", "-", str(text or "").strip().lower()).strip("-")
     return s[:40] or fallback
-
-
-# Optional site-specific integrations (all off unless set):
-#   HUB_MODE_COMMAND      executable that switches GPU work profiles; called as "<cmd> llm|image|status"
-#   HUB_NOTIFY_COMMAND    executable that receives webhook messages
-#   HUB_NOTIFY_ENV_FILE   env file holding HUB_WEBHOOK_TOKEN for the notify command
-MODE_COMMAND = os.environ.get("HUB_MODE_COMMAND", "").strip()
-NOTIFY_COMMAND = os.environ.get("HUB_NOTIFY_COMMAND", "").strip()
-NOTIFY_ENV_FILE = os.environ.get("HUB_NOTIFY_ENV_FILE", "").strip()
-
-
-def _is_exec(path):
-    return bool(path) and os.path.isfile(path) and os.access(path, os.X_OK)
 
 
 def default_empty_config():
@@ -360,7 +346,7 @@ def default_empty_config():
         "webhook": {
             "enabled": False,
             "name": "Webhook",
-            "subtitle": "Send messages & events via webhook",
+            "subtitle": "Nachrichten & Ereignisse per Webhook senden",
             "mode": "http",
             "url": "",
             "env_file": "",
@@ -481,7 +467,7 @@ def sanitize_config(raw):
     out["webhook"] = {
         "enabled": bool(wh_in.get("enabled", False)),
         "name": str(wh_in.get("name") or "Webhook").strip()[:40] or "Webhook",
-        "subtitle": str(wh_in.get("subtitle") or "Send messages & events via webhook").strip()[:140],
+        "subtitle": str(wh_in.get("subtitle") or "Nachrichten & Ereignisse per Webhook senden").strip()[:140],
         "mode": wh_mode,
         "url": str(wh_in.get("url") or "").strip()[:300],
         "env_file": str(wh_in.get("env_file") or "").strip()[:200],
@@ -590,7 +576,7 @@ def detect_hardware():
             for line in out.splitlines():
                 low = line.lower()
                 if any(k in low for k in ("vga compatible", "3d controller", "display controller")):
-                    if "intel" in low and any(k in low for k in ("arc", "battlemage", "pro b", "b570", "b580", "a770", "a750", "data center", "xe")):
+                    if "intel" in low and any(k in low for k in ("arc", "battlemage", "b60", "b580", "a770", "a750", "data center", "xe")):
                         m = re.search(r":\s*(Intel.+?)(?:\s*\(rev|\s*$)", line)
                         intel_name = m.group(1).strip() if m else "Intel Arc GPU"
                         break
@@ -654,7 +640,7 @@ def detect_hardware():
     return {
         "vendor": "cpu",
         "name": short_cpu,
-        "label": f"CPU mode · {cores} cores",
+        "label": f"CPU-Modus · {cores} Kerne",
         "vram_used_gb": None,
         "vram_total_gb": None,
         "vram_pct": None,
@@ -711,13 +697,35 @@ def system_metrics():
     except Exception:
         pass
 
+    data_disk_mount = "/var/models2"
+    data_disk_available = False
+    data_disk_used_gb = None
+    data_disk_total_gb = None
+    data_disk_pct = None
+    try:
+        if os.path.isdir(data_disk_mount):
+            st2 = shutil.disk_usage(data_disk_mount)
+            if st2.total > 0:
+                data_disk_available = True
+                data_disk_total_gb = round(st2.total / (1024 ** 3), 1)
+                data_disk_used_gb = round(st2.used / (1024 ** 3), 1)
+                data_disk_pct = round((st2.used / st2.total) * 100)
+    except Exception:
+        pass
+
     return {
         "ram_used_gb": ram_used_gb,
         "ram_total_gb": ram_total_gb,
         "ram_pct": ram_pct,
+        "disk_mount": "/",
         "disk_used_gb": disk_used_gb,
         "disk_total_gb": disk_total_gb,
         "disk_pct": disk_pct,
+        "data_disk_available": data_disk_available,
+        "data_disk_mount": data_disk_mount,
+        "data_disk_used_gb": data_disk_used_gb,
+        "data_disk_total_gb": data_disk_total_gb,
+        "data_disk_pct": data_disk_pct,
         "load_1m": load_1m,
         "cpus": cpus,
         "cpu_pct": cpu_pct,
@@ -861,7 +869,7 @@ def read_thermal_and_power(hw_vendor=None):
                 except Exception:
                     pass
 
-    # Intel Arc / AMD / DRM sysfs hwmon
+    # Intel Arc Pro B60 / AMD / DRM sysfs hwmon
     if gpu_temp_c is None or gpu_power_w is None:
         for hdir in sorted(glob.glob("/sys/class/drm/card*/device/hwmon/hwmon*")):
             try:
@@ -886,7 +894,7 @@ def read_thermal_and_power(hw_vendor=None):
             except Exception:
                 pass
 
-    # Intel xpu-smi fallback for Arc Pro GPUs
+    # Intel xpu-smi fallback for Arc Pro B60
     if (gpu_temp_c is None or gpu_power_w is None) and hw_vendor == "intel" and shutil.which("xpu-smi"):
         rc, out, _ = _run_cmd(["xpu-smi", "stats", "-d", "0", "-j"], timeout=1.5)
         if rc == 0 and out:
@@ -968,9 +976,9 @@ def _count_established_connections(port):
 def detect_llm_activity(cfg, states_by_id, hardware, active_model, active_profile):
     services = [s for s in (cfg.get("services") or []) if s.get("enabled", True)]
     llm_svcs = [s for s in services if s.get("is_llm")]
-    image_svcs = [s for s in services if s.get("category") == "image" or "comfy" in (s.get("id") or "").lower()]
+    comfy_svcs = [s for s in services if s.get("category") == "image" or "comfy" in (s.get("id") or "").lower()]
 
-    image_active = any(states_by_id.get(s["id"]) == "active" for s in image_svcs)
+    comfy_active = any(states_by_id.get(s["id"]) == "active" for s in comfy_svcs)
     active_llm = next((s for s in llm_svcs if states_by_id.get(s["id"]) == "active"), None)
 
     active_requests = 0
@@ -978,13 +986,13 @@ def detect_llm_activity(cfg, states_by_id, hardware, active_model, active_profil
     mode = "idle"
     state = "offline"
 
-    if image_active and not active_llm:
-        mode = "image"
-        state = "image"
+    if comfy_active and not active_llm:
+        mode = "comfyui"
+        state = "comfyui"
     elif active_llm:
         mode = "llm"
         port = active_llm.get("port")
-        # Check llama.cpp-style /slots if available
+        # Check llama.cpp / xe-serve /slots if available
         if port:
             st, body = http_probe(port, "/slots", timeout=0.35)
             if st == 200 and body:
@@ -1343,29 +1351,29 @@ def discover_system():
     llm_svcs = [s for s in found_services if s.get("category") == "llm" and s.get("kind") in ("systemd", "docker")]
     img_svcs = [s for s in found_services if s.get("category") == "image" and s.get("kind") in ("systemd", "docker")]
 
-    if _is_exec(MODE_COMMAND):
+    if os.path.isfile("/usr/local/bin/hub-gpu-mode") and os.access("/usr/local/bin/hub-gpu-mode", os.X_OK):
         profiles = [
             {
                 "id": "llm",
-                "name": "LLM mode",
+                "name": "LLM-Modus",
                 "icon": "chat",
-                "description": "Language model & chat use the GPU; image generation paused.",
+                "description": "Sprachmodell & Chat nutzen die GPU; Bildgenerierung pausiert.",
                 "start_services": [s["id"] for s in llm_svcs],
                 "stop_services": [s["id"] for s in img_svcs],
-                "command": f"{MODE_COMMAND} llm",
+                "command": "/usr/local/bin/hub-gpu-mode llm",
             },
             {
-                "id": "image",
-                "name": "Image mode",
+                "id": "comfy",
+                "name": "ComfyUI-Modus",
                 "icon": "image",
-                "description": "Full VRAM for image & video generation; language model paused.",
+                "description": "Voller VRAM für Bild- & Videogenerierung; Sprachmodell pausiert.",
                 "start_services": [s["id"] for s in img_svcs],
                 "stop_services": [s["id"] for s in llm_svcs],
-                "command": f"{MODE_COMMAND} image",
+                "command": "/usr/local/bin/hub-gpu-mode comfy",
             },
         ]
         for s in img_svcs:
-            s["profile_id"] = "image"
+            s["profile_id"] = "comfy"
         for s in llm_svcs:
             s["profile_id"] = "llm"
         show_switcher = True
@@ -1375,16 +1383,16 @@ def discover_system():
                 "id": "llm",
                 "name": "Chat & LLM",
                 "icon": "chat",
-                "description": "Language model active, image generator paused to free VRAM.",
+                "description": "Sprachmodell aktiv, Bildgenerator pausiert für freien VRAM.",
                 "start_services": [s["id"] for s in llm_svcs],
                 "stop_services": [s["id"] for s in img_svcs],
                 "command": "",
             },
             {
                 "id": "image",
-                "name": "Image generation",
+                "name": "Bildgenerierung",
                 "icon": "image",
-                "description": "Image generator active, language model paused to free VRAM.",
+                "description": "Bildgenerator aktiv, Sprachmodell pausiert für freien VRAM.",
                 "start_services": [s["id"] for s in img_svcs],
                 "stop_services": [s["id"] for s in llm_svcs],
                 "command": "",
@@ -1398,15 +1406,15 @@ def discover_system():
 
     # Pass 4: Optional local notify webhook detection (never enabled by default unless present)
     webhook = default_empty_config()["webhook"]
-    if _is_exec(NOTIFY_COMMAND):
+    if os.path.exists("/etc/hub-webhook.env") and os.path.isfile("/usr/local/bin/hub-notify") and os.access("/usr/local/bin/hub-notify", os.X_OK):
         webhook = {
             "enabled": True,
             "name": "Webhook",
-            "subtitle": "Send messages & tasks via webhook",
+            "subtitle": "Nachrichten & Aufgaben direkt per Webhook senden",
             "mode": "command",
             "url": "",
-            "env_file": NOTIFY_ENV_FILE,
-            "notify_command": NOTIFY_COMMAND,
+            "env_file": "/etc/hub-webhook.env",
+            "notify_command": "/usr/local/bin/hub-notify",
         }
 
     return {
@@ -1454,14 +1462,37 @@ CFG = load_or_bootstrap_config()
 # ==================== PROFILES & STATUS ====================
 
 def _parse_mode_line(out):
-    """Parse the 'MODE=<name>' line printed by '<HUB_MODE_COMMAND> status'."""
-    for line in (out or "").splitlines():
+    """Parse 'MODE=<mode>' or the '=== GPU Modus: ... ===' headline of 'hub-gpu-mode status'.
+    The service list below it always contains 'comfyui', so the whole
+    output must never be searched for 'comfy'."""
+    lines = (out or "").splitlines()
+    for line in lines:
         s = line.strip()
         if s.upper().startswith("MODE="):
             m = s.split("=", 1)[1].strip().lower()
+            if m in ("allinone", "all-in-one"):
+                return "allinone"
             if m in ("comfy", "comfyui"):
-                return "image"
-            return m or None
+                return "comfy"
+            if m in ("cydonia", "llm"):
+                return m
+            return None
+    for line in lines:
+        low = line.strip().lower()
+        if "modus:" not in low:
+            continue
+        val = low.split("modus:", 1)[1]
+        if "beide" in val or "kein" in val or "konflikt" in val:
+            return None
+        if "allinone" in val or "all-in-one" in val:
+            return "allinone"
+        if "cydonia" in val:
+            return "cydonia"
+        if "comfy" in val:
+            return "comfy"
+        if "llm" in val:
+            return "llm"
+        return None
     return None
 
 
@@ -1489,9 +1520,9 @@ def detect_active_profile(cfg, states_by_id):
     if best_id:
         return best_id
 
-    # 2) Fallback: mode command status line (only for profiles without known services)
-    if _is_exec(MODE_COMMAND) and any((p.get("command") or "").startswith(MODE_COMMAND) for p in profiles):
-        for cmd in (["sudo", "-n", MODE_COMMAND, "status"], [MODE_COMMAND, "status"]):
+    # 2) Fallback: hub-gpu-mode status headline (only for profiles without known services)
+    if any("hub-gpu-mode" in (p.get("command") or "") for p in profiles) and os.path.isfile("/usr/local/bin/hub-gpu-mode"):
+        for cmd in (["sudo", "-n", "/usr/local/bin/hub-gpu-mode", "status"], ["/usr/local/bin/hub-gpu-mode", "status"]):
             rc, out, _ = _run_cmd(cmd, timeout=1.5)
             if rc == 0 and out:
                 mode = _parse_mode_line(out)
@@ -1511,19 +1542,19 @@ def switch_profile(profile_id):
     profiles = cfg.get("profiles") or []
     target = next((p for p in profiles if p["id"] == profile_id), None)
     if not target:
-        return False, "Profile not found.", ""
+        return False, "Profil nicht gefunden.", ""
 
     cmd_str = (target.get("command") or "").strip()
     if cmd_str:
         parts = shlex.split(cmd_str)
         if not parts or not os.path.isfile(parts[0]) or not os.access(parts[0], os.X_OK):
-            return False, f"Script not found or not executable: {parts[0] if parts else ''}", ""
+            return False, f"Skript nicht gefunden oder nicht ausführbar: {parts[0] if parts else ''}", ""
         rc, out, err = _run_cmd(["sudo", "-n"] + parts, timeout=180)
         if rc != 0:
             rc2, out2, err2 = _run_cmd(parts, timeout=180)
             if rc2 == 0:
                 return True, "", out2
-            return False, (err or err2 or f"Exited with code {rc}"), out
+            return False, (err or err2 or f"Beendet mit Code {rc}"), out
         return True, "", out
 
     svc_map = {s["id"]: s for s in (cfg.get("services") or [])}
@@ -1542,13 +1573,13 @@ def switch_profile(profile_id):
             if rc == 0:
                 logs.append(f"{u}: {action} OK")
             else:
-                errors.append(f"{u}: {err or 'Error'}")
+                errors.append(f"{u}: {err or 'Fehler'}")
         elif s["kind"] == "docker" and s.get("container") and shutil.which("docker"):
             rc, out, err = _run_cmd(["docker", action, s["container"]], timeout=25)
             if rc == 0:
                 logs.append(f"{s['container']}: {action} OK")
             else:
-                errors.append(f"{s['container']}: {err or 'Error'}")
+                errors.append(f"{s['container']}: {err or 'Fehler'}")
 
     for sid in target.get("stop_services") or []:
         _control(sid, "stop")
@@ -1557,7 +1588,7 @@ def switch_profile(profile_id):
 
     if errors:
         return False, "; ".join(errors), "; ".join(logs)
-    return True, "", "; ".join(logs) or f"Profile '{target['name']}' activated."
+    return True, "", "; ".join(logs) or f"Profil '{target['name']}' aktiviert."
 
 
 def build_status():
@@ -1664,27 +1695,27 @@ def build_diagnostics():
                 "port": None,
                 "ok": ok,
                 "ms": 0,
-                "detail": "Service active" if ok else f"Status: {state}",
-                "tip": "" if ok else (f"Check with: systemctl status {s['unit']}" if s["kind"] == "systemd" and s.get("unit") else ""),
+                "detail": "Dienst aktiv" if ok else f"Status: {state}",
+                "tip": "" if ok else (f"Pruefe mit: systemctl status {s['unit']}" if s["kind"] == "systemd" and s.get("unit") else ""),
             }
         ok, status, body, ms = http_probe(port or 80, path, timeout=0.65, url_override=url)
-        detail = f"HTTP {status}" if status else ("Port reachable (TCP)" if ok else "Unreachable / paused")
+        detail = f"HTTP {status}" if status else ("Port erreichbar (TCP)" if ok else "Nicht erreichbar / pausiert")
         if ok and status in (401, 403):
-            detail = f"Active (HTTP {status}, protected)"
+            detail = f"Aktiv (HTTP {status}, geschuetzt)"
         if ok and s.get("is_llm") and status == 200 and body:
             model = extract_model_from_service(s)
             if model:
-                detail = f"Model: {model}"
+                detail = f"Modell: {model}"
         tip = ""
         if not ok:
             if s.get("profile_id"):
-                tip = "Possibly paused by another GPU profile – switch it at the top of the cockpit."
+                tip = "Moeglicherweise durch ein anderes GPU-Profil pausiert – oben im Cockpit umschalten."
             elif s["kind"] == "systemd" and s.get("unit"):
-                tip = f"Service is not running. Check in a terminal: systemctl status {s['unit']}"
+                tip = f"Dienst laeuft nicht. Pruefe im Terminal: systemctl status {s['unit']}"
             elif s["kind"] == "docker" and s.get("container"):
-                tip = f"Container is not running. Check in a terminal: docker logs --tail 30 {s['container']}"
+                tip = f"Container laeuft nicht. Pruefe im Terminal: docker logs --tail 30 {s['container']}"
             elif port:
-                tip = f"Nothing is responding on port :{port}. Is the application running?"
+                tip = f"Auf Port :{port} antwortet nichts. Ist die Anwendung gestartet?"
         return {
             "id": s["id"],
             "name": s["name"],
@@ -1703,20 +1734,20 @@ def build_diagnostics():
     # Smart beginner-pitfall tips
     if not enabled_services:
         tips.append({
-            "title": "No services configured yet",
-            "text": "Open Settings and click 'Rescan system' to detect local AI tools automatically, or add your first service manually.",
+            "title": "Noch keine Dienste eingerichtet",
+            "text": "Klicke in den Einstellungen auf 'System jetzt neu scannen', um lokale KI-Tools automatisch zu finden, oder fuege deinen ersten Dienst manuell hinzu.",
         })
     has_owui_docker = any(s["id"] == "open-webui" and s["kind"] == "docker" for s in enabled_services)
     has_ollama = any(s["id"] == "ollama" for s in enabled_services)
     if has_owui_docker and has_ollama:
         tips.append({
-            "title": "Tip for Open WebUI (Docker) + Ollama",
-            "text": "If Open WebUI cannot find Ollama: 'localhost' inside a Docker container points to the container itself. Use 'http://host.docker.internal:11434' in Open WebUI and start Ollama with OLLAMA_HOST=0.0.0.0.",
+            "title": "Tipp fuer Open WebUI (Docker) + Ollama",
+            "text": "Falls Open WebUI Ollama nicht findet: 'localhost' zeigt im Docker-Container auf sich selbst. Nutze in Open WebUI 'http://host.docker.internal:11434' und starte Ollama mit OLLAMA_HOST=0.0.0.0.",
         })
     if hardware.get("vendor") == "cpu":
         tips.append({
-            "title": "CPU mode detected",
-            "text": "No dedicated GPU was detected via nvidia-smi, rocm-smi or Intel drivers. Smaller quantized models (3B–8B) still run smoothly on the CPU.",
+            "title": "CPU-Modus erkannt",
+            "text": "Es wurde keine dedizierte GPU ueber nvidia-smi, rocm-smi oder Intel-Treiber erkannt. Kleinere quantisierte Modelle (3B–8B) laufen trotzdem fluessig auf der CPU.",
         })
 
     return {
@@ -1747,31 +1778,31 @@ def send_webhook_message(title, message, event="manual"):
     with CFG_LOCK:
         wh = dict(CFG.get("webhook") or {})
     if not wh.get("enabled"):
-        return False, 400, "Webhook plugin is disabled in settings."
+        return False, 400, "Webhook-Plugin ist in den Einstellungen deaktiviert."
 
-    title = str(title or "Message from Kallubi AI Hub").strip()[:120]
+    title = str(title or "Nachricht vom Kallubi AI Hub").strip()[:120]
     message = str(message or "").strip()[:2000]
     if not message:
-        return False, 400, "Please enter a message."
+        return False, 400, "Bitte eine Nachricht eingeben."
 
     if wh.get("mode") == "command":
         cmd_str = (wh.get("notify_command") or "").strip()
         parts = shlex.split(cmd_str) if cmd_str else []
         if not parts or not os.path.isfile(parts[0]) or not os.access(parts[0], os.X_OK):
-            return False, 400, "Notify script not found or not executable."
+            return False, 400, "Notify-Skript nicht gefunden oder nicht ausführbar."
         args = parts + [event, title, message]
         rc, out, err = _run_cmd(["sudo", "-n"] + args, timeout=15)
         if rc != 0:
             rc2, out2, err2 = _run_cmd(args, timeout=15)
             if rc2 == 0:
                 return True, 200, out2 or "Gesendet."
-            return False, 502, err or err2 or f"Script error (code {rc})"
+            return False, 502, err or err2 or f"Skript-Fehler (Code {rc})"
         return True, 200, out or "Gesendet."
 
     # HTTP Webhook mode
     url = (wh.get("url") or "").strip()
     if not (url.startswith("http://") or url.startswith("https://")):
-        return False, 400, "Please set a valid webhook URL in settings first."
+        return False, 400, "Bitte zuerst eine gueltige Webhook-URL in den Einstellungen hinterlegen."
 
     payload = json.dumps({
         "event": event,
@@ -1789,7 +1820,7 @@ def send_webhook_message(title, message, event="manual"):
         with urllib.request.urlopen(req, timeout=10) as resp:
             return True, resp.status, f"HTTP {resp.status} OK"
     except urllib.error.HTTPError as e:
-        return False, 502, f"Webhook responded with HTTP {e.code}"
+        return False, 502, f"Webhook antwortete mit HTTP {e.code}"
     except Exception as e:
         return False, 502, f"Verbindungsfehler: {e}"
 
@@ -1842,12 +1873,12 @@ class HubHandler(BaseHTTPRequestHandler):
             manifest = {
                 "name": title,
                 "short_name": title[:20],
-                "description": "Universal local control center for AI tools",
+                "description": "Universelles lokales Kontrollzentrum fuer KI-Werkzeuge",
                 "start_url": "/",
                 "scope": "/",
                 "display": "standalone",
-                "theme_color": "#060609",
-                "background_color": "#060609",
+                "theme_color": "#08080a",
+                "background_color": "#08080a",
                 "icons": [
                     {"src": "/icon-192.png", "sizes": "192x192", "type": "image/png"},
                     {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png"},
@@ -1858,7 +1889,9 @@ class HubHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/sw.js":
-            self._send_bytes(200, SW_JS.encode("utf-8"), "application/javascript; charset=utf-8", cache="no-cache")
+            sw_fp = os.path.join(STATIC, "sw.js")
+            sw_data = open(sw_fp, "rb").read() if os.path.exists(sw_fp) else SW_JS.encode("utf-8")
+            self._send_bytes(200, sw_data, "application/javascript; charset=utf-8", cache="no-store, no-cache, must-revalidate")
             return
 
         if path in STATIC_FILES:
@@ -1950,7 +1983,7 @@ class HubHandler(BaseHTTPRequestHandler):
         if path in ("/api/profile/switch", "/api/mode"):
             pid = str(body.get("id") or body.get("mode") or "").strip()
             if not pid:
-                self._send_json(400, {"ok": False, "error": "Profile ID missing."})
+                self._send_json(400, {"ok": False, "error": "Profil-ID fehlt."})
                 return
             ok, err, out = switch_profile(pid)
             self._send_json(200 if ok else 500, {"ok": ok, "active_profile_id": pid if ok else None, "error": err, "output": out})
@@ -1972,7 +2005,7 @@ def main():
     port = int(os.environ.get("HUB_PORT", CFG.get("port", 3090)))
     bind = os.environ.get("HUB_BIND", CFG.get("bind", "0.0.0.0"))
     srv = ThreadingHTTPServer((bind, port), HubHandler)
-    print(f"Kallubi AI Hub v4.0 listening on http://{bind}:{port}", flush=True)
+    print(f"Kallubi AI Hub Open-Source v1.0 listening on http://{bind}:{port}", flush=True)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

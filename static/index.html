@@ -1,271 +1,325 @@
-<!doctype html>
-<html lang="de">
+<!DOCTYPE html>
+<html lang="de" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#08080a">
   <title>Kallubi AI Hub</title>
-  <meta name="theme-color" content="#060609">
   <link rel="manifest" href="/manifest.json">
   <link rel="icon" type="image/png" href="/favicon.png">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-  <link rel="stylesheet" href="/static/app.css?v=4">
-  <link rel="stylesheet" href="/static/v4-theme.css?v=4">
-  <script>(function(){try{var t=localStorage.getItem('kallubi_hub_theme');if(t==='light'||t==='dark'){document.documentElement.dataset.theme=t;}}catch(_){}})();</script>
+  <link rel="stylesheet" href="/static/flagship.css?v=1.0.0">
+  <script>
+    try {
+      var t = localStorage.getItem('kallubi_hub_theme');
+      if (t === 'light' || t === 'dark') {
+        document.documentElement.dataset.theme = t;
+        var m = document.querySelector('meta[name="theme-color"]');
+        if (m) m.setAttribute('content', t === 'light' ? '#F6F4EE' : '#08080a');
+      }
+    } catch (e) {}
+  </script>
 </head>
 <body>
-  <div class="ambient" aria-hidden="true"></div>
+  <div class="ambient-light" aria-hidden="true"></div>
 
-  <!-- ==================== TOPBAR ==================== -->
-  <header class="topbar">
-    <div class="topbar-inner">
-      <div class="brand">
-        <div class="logo-wrap">
-          <img src="/static/k-logo.png" alt="Kallubi Logo" class="brand-logo">
+  <!-- Mobile Topbar (<= 900px) -->
+  <header class="mobile-topbar">
+    <button id="btn-mobile-menu" class="icon-btn" type="button" aria-label="Menü öffnen" aria-controls="sidebar" aria-expanded="false">
+      <svg class="ic" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+    </button>
+    <div class="mobile-brand">
+      <img src="/static/k-logo.png" alt="Kallubi" width="22" height="22">
+      <span id="mobile-brand-title">Kallubi AI Hub</span>
+    </div>
+    <button id="btn-mobile-refresh" class="icon-btn" type="button" aria-label="Aktualisieren" title="Aktualisieren">
+      <svg class="ic" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/></svg>
+    </button>
+  </header>
+
+  <div id="sidebar-backdrop" class="sidebar-backdrop hidden" aria-hidden="true"></div>
+
+  <div class="app-shell">
+    <!-- ==================== FIXED LEFT FLAGSHIP SIDEBAR ==================== -->
+    <aside id="sidebar" class="sidebar" aria-label="Hauptnavigation">
+      <div class="brand-lockup">
+        <div class="brand-mark">
+          <img src="/static/k-logo.png" alt="Kallubi Logo" width="24" height="24">
         </div>
         <div class="brand-text">
           <div class="brand-title-row">
-            <h1 id="brand-title">Kallubi <span>AI Hub</span></h1>
-            <span id="brand-badge" class="ver-tag hidden"></span>
+            <span id="brand-title" class="brand-name">Kallubi <em>AI Hub</em></span>
+            <span id="brand-badge" class="brand-badge hidden"></span>
           </div>
-          <p class="brand-sub"><span id="host-name">—</span> · <span data-i18n="updated">aktualisiert</span> <span id="last-updated">—</span></p>
+          <div class="brand-meta">
+            <span id="host-name">localhost</span>
+            <span aria-hidden="true">·</span>
+            <span id="last-updated">--:--:--</span>
+          </div>
         </div>
+        <button id="btn-sidebar-close" class="icon-btn sidebar-close-btn" type="button" aria-label="Menü schließen">
+          <svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
       </div>
 
-      <nav class="tab-nav" role="tablist" aria-label="Hauptnavigation">
-        <button class="tab-btn active" role="tab" aria-selected="true" data-tab="cockpit" id="tab-btn-cockpit" type="button">
+      <nav class="sidebar-nav" role="tablist" aria-label="Bereiche">
+        <button id="tab-btn-cockpit" class="nav-item tab-btn active" role="tab" aria-selected="true" aria-controls="panel-cockpit" data-tab="cockpit" type="button">
           <svg class="ic" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
           <span data-i18n="nav_cockpit">Cockpit</span>
         </button>
-        <button class="tab-btn hidden" role="tab" aria-selected="false" data-tab="webhook" id="tab-btn-webhook" type="button">
-          <svg class="ic" viewBox="0 0 24 24"><path d="M22 2L11 13"/><path d="M22 2L15 22L11 13L2 9L22 2Z"/></svg>
+        <button id="tab-btn-webhook" class="nav-item tab-btn hidden" role="tab" aria-selected="false" aria-controls="panel-webhook" data-tab="webhook" type="button">
+          <svg class="ic" viewBox="0 0 24 24"><path d="M22 2 11 13"/><path d="m22 2-7 20-4-9-9-4Z"/></svg>
           <span id="tab-label-webhook">Webhook</span>
         </button>
-        <button class="tab-btn" role="tab" aria-selected="false" data-tab="help" id="tab-btn-help" type="button">
-          <svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 4.8.8c0 1.7-2.3 2.1-2.3 3.4"/><circle cx="12" cy="17.2" r=".7" fill="currentColor"/></svg>
-          <span data-i18n="nav_help">Hilfe &amp; Anleitungen</span>
+        <button id="tab-btn-help" class="nav-item tab-btn" role="tab" aria-selected="false" aria-controls="panel-help" data-tab="help" type="button">
+          <svg class="ic" viewBox="0 0 24 24"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
+          <span data-i18n="nav_help">Anleitungen &amp; Hilfe</span>
         </button>
-        <button class="tab-btn" role="tab" aria-selected="false" data-tab="settings" id="tab-btn-settings" type="button">
+        <button id="tab-btn-settings" class="nav-item tab-btn" role="tab" aria-selected="false" aria-controls="panel-settings" data-tab="settings" type="button">
           <svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
           <span data-i18n="nav_settings">Einstellungen</span>
         </button>
       </nav>
 
-      <div class="header-right">
-        <div id="status-pill" class="status-pill loading">
-          <span class="pulse-dot"></span>
-          <span id="status-pill-text">Verbinde…</span>
-        </div>
-        <div id="model-pill" class="model-pill hidden" title="Aktives Sprachmodell">
-          <span class="model-dot"></span>
-          <span id="model-pill-text">—</span>
-        </div>
-        <div id="activity-pill" class="activity-pill is-offline" title="GPU-Aktivität &amp; VRAM">
-          <span class="activity-dot"></span>
-          <span id="activity-text" data-i18n="activity_offline">Inaktiv</span>
-          <span id="activity-vram" class="activity-vram hidden"></span>
-        </div>
-        <select id="lang-select" class="lang-select" aria-label="Sprache / Language" title="Sprache / Language">
-          <option value="de">DE</option>
-          <option value="en">EN</option>
-          <option value="es">ES</option>
-          <option value="fr">FR</option>
-          <option value="it">IT</option>
-          <option value="pt">PT</option>
-          <option value="nl">NL</option>
-          <option value="pl">PL</option>
-          <option value="tr">TR</option>
-          <option value="ja">JA</option>
-        </select>
-        <button id="btn-theme" class="icon-btn" type="button" title="Hell / Dunkel wechseln" aria-label="Design wechseln">
-          <svg id="icon-sun" class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
-          <svg id="icon-moon" class="ic hidden" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
-        </button>
-        <button id="btn-refresh" class="icon-btn" type="button" title="Status jetzt aktualisieren" aria-label="Aktualisieren" data-i18n-title="btn_refresh">
-          <svg class="ic" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
-        </button>
-      </div>
-    </div>
-  </header>
-
-  <main class="shell">
-    <!-- ==================== TAB 1: COCKPIT ==================== -->
-    <section id="panel-cockpit" class="tab-panel active" role="tabpanel" aria-labelledby="tab-btn-cockpit">
-
-      <!-- Hero Status & Dynamic Profile Strip -->
-      <div class="hero-bar">
-        <div class="hero-info">
-          <div class="hero-eyebrow">
-            <span class="gold-dot"></span>
-            <span id="hero-hardware">Hardware wird erkannt…</span>
-            <span id="hero-badge" class="mode-badge">BEREIT</span>
-          </div>
-          <h2 id="hero-title">Lokales KI-Cockpit wird geladen…</h2>
-          <p id="hero-sub">Prüfe erkannte Dienste und System-Telemetrie.</p>
-        </div>
-
-        <div id="hero-right-profiles" class="hero-switcher hidden" role="group" aria-label="Arbeitsmodi / GPU-Profile"></div>
-
-        <div id="hero-right-actions" class="hero-actions hidden">
-          <button id="hero-btn-diag" class="btn-subtle" type="button">
-            <svg class="ic" viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
-            <span>Diagnose</span>
-          </button>
-          <button id="hero-btn-scan" class="btn-gold-sm" type="button">
-            <svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
-            <span>System scannen</span>
-          </button>
-        </div>
-      </div>
-
-      <!-- Friendly Onboarding Card (only visible when 0 enabled services) -->
-      <section id="onboarding-card" class="onboarding-card hidden">
-        <div class="onboarding-inner">
-          <div class="onboarding-icon">
-            <svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
-          </div>
-          <div class="onboarding-copy">
-            <h3>Noch keine lokalen KI-Tools erkannt</h3>
-            <p>Der Hub zeigt immer nur genau die Werkzeuge an, die auf diesem Rechner wirklich installiert sind. Starte einen automatischen System-Scan (Ollama, Open WebUI, ComfyUI, n8n, llama.cpp, vLLM &amp; mehr) oder füge deinen ersten Dienst per Klick hinzu.</p>
-          </div>
-          <div class="onboarding-btns">
-            <button id="btn-onboard-scan" class="btn-gold-sm" type="button">System jetzt scannen</button>
-            <button id="btn-onboard-settings" class="btn-subtle" type="button">Manuell in Einstellungen hinzufügen</button>
-          </div>
-        </div>
-      </section>
-
-      <!-- Dynamic Quick-Launch Grid -->
-      <section id="quick-section" class="section-block hidden">
-        <div class="section-head">
-          <span class="section-label">Schnellstart</span>
-          <span id="access-hint" class="mono muted-sm">—</span>
-        </div>
-        <div id="quick-grid" class="quick-grid"></div>
-      </section>
-
-      <!-- Equal-Height Bento Grid: Services + Telemetry -->
-      <section class="bento-grid">
-        <div class="card bento-card">
-          <div class="card-head">
-            <div>
-              <h3 data-i18n="services_title">Wer arbeitet gerade?</h3>
-              <p class="card-sub">Live-Status aller aktivierten Dienste</p>
-            </div>
-            <span id="svc-count" class="count-pill">—</span>
-          </div>
-          <div id="services-list" class="services-list">
-            <div class="empty-msg">Lade Dienste…</div>
-          </div>
-        </div>
-
-        <div class="card bento-card telemetry-bento">
-          <div class="card-head">
-            <div>
-              <h3 data-i18n="telemetry_title">System-Telemetrie</h3>
-              <p class="card-sub">Echtzeit-Ressourcen &amp; Laufzeit</p>
-            </div>
-            <span id="uptime-pill" class="mono-pill">Uptime —</span>
-          </div>
-
-          <div id="gauges-row" class="gauges-row">
-            <div id="gauge-card-vram" class="gauge-card hidden">
-              <div class="gauge-svg-wrap">
-                <svg class="gauge-svg" viewBox="0 0 100 100">
-                  <circle class="gauge-bg" cx="50" cy="50" r="40"/>
-                  <circle id="ring-vram" class="gauge-arc" cx="50" cy="50" r="40" stroke="var(--gold)" stroke-dasharray="251.33" stroke-dashoffset="251.33"/>
-                </svg>
-                <div class="gauge-center"><span id="pct-vram" class="gauge-pct">—</span></div>
-              </div>
-              <span class="gauge-label">GPU VRAM</span>
-              <span id="sub-vram" class="gauge-sub">—</span>
-            </div>
-
-            <div class="gauge-card">
-              <div class="gauge-svg-wrap">
-                <svg class="gauge-svg" viewBox="0 0 100 100">
-                  <circle class="gauge-bg" cx="50" cy="50" r="40"/>
-                  <circle id="ring-ram" class="gauge-arc" cx="50" cy="50" r="40" stroke="var(--ok)" stroke-dasharray="251.33" stroke-dashoffset="251.33"/>
-                </svg>
-                <div class="gauge-center"><span id="pct-ram" class="gauge-pct">—</span></div>
-              </div>
-              <span class="gauge-label">RAM</span>
-              <span id="sub-ram" class="gauge-sub">—</span>
-            </div>
-
-            <div class="gauge-card">
-              <div class="gauge-svg-wrap">
-                <svg class="gauge-svg" viewBox="0 0 100 100">
-                  <circle class="gauge-bg" cx="50" cy="50" r="40"/>
-                  <circle id="ring-disk" class="gauge-arc" cx="50" cy="50" r="40" stroke="var(--ok)" stroke-dasharray="251.33" stroke-dashoffset="251.33"/>
-                </svg>
-                <div class="gauge-center"><span id="pct-disk" class="gauge-pct">—</span></div>
-              </div>
-              <span class="gauge-label" data-i18n="gauge_disk">System-SSD</span>
-              <span id="sub-disk" class="gauge-sub">—</span>
-            </div>
-
-            <div class="gauge-card">
-              <div class="gauge-svg-wrap">
-                <svg class="gauge-svg" viewBox="0 0 100 100">
-                  <circle class="gauge-bg" cx="50" cy="50" r="40"/>
-                  <circle id="ring-cpu" class="gauge-arc" cx="50" cy="50" r="40" stroke="var(--gold)" stroke-dasharray="251.33" stroke-dashoffset="251.33"/>
-                </svg>
-                <div class="gauge-center"><span id="pct-cpu" class="gauge-pct">—</span></div>
-              </div>
-              <span class="gauge-label" data-i18n="gauge_cpu">CPU-Last</span>
-              <span id="sub-cpu" class="gauge-sub">—</span>
-            </div>
-          </div>
-
-          <div class="thermal-strip" id="thermal-strip">
-            <div class="thermal-pill thermal-na" id="thermal-cpu-card">
-              <div class="thermal-head">
-                <span class="thermal-label" data-i18n="thermal_cpu">CPU Temp &amp; Leistung</span>
-                <span class="thermal-badge" id="thermal-cpu-dot"></span>
-              </div>
-              <div class="thermal-vals">
-                <span class="thermal-temp" id="cpu-temp-val">— °C</span>
-                <span class="thermal-watt" id="cpu-power-val">— W</span>
-              </div>
-              <span class="thermal-sub" id="cpu-thermal-sub" data-i18n="sensor_na">Sensor nicht verfügbar</span>
-            </div>
-            <div class="thermal-pill thermal-na" id="thermal-gpu-card">
-              <div class="thermal-head">
-                <span class="thermal-label" data-i18n="thermal_gpu">GPU Temp &amp; Leistung</span>
-                <span class="thermal-badge" id="thermal-gpu-dot"></span>
-              </div>
-              <div class="thermal-vals">
-                <span class="thermal-temp" id="gpu-temp-val">— °C</span>
-                <span class="thermal-watt" id="gpu-power-val">— W</span>
-              </div>
-              <span class="thermal-sub" id="gpu-thermal-sub" data-i18n="sensor_na">Sensor nicht verfügbar</span>
-            </div>
-          </div>
-
-          <div class="meta-strip">
-            <div class="meta-box">
-              <small id="meta-left-label">Hardware</small>
-              <strong id="meta-left-val">—</strong>
-            </div>
-            <div class="meta-box">
-              <small>Host</small>
-              <strong id="meta-host">—</strong>
-            </div>
-          </div>
-
-          <div class="bento-actions">
-            <button id="btn-open-diag" class="btn-subtle" type="button">
-              <svg class="ic" viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
-              <span data-i18n="btn_diagnose">Diagnose</span>
+      <div class="sidebar-footer">
+        <div class="sidebar-control">
+          <span class="sidebar-control-label" data-i18n="sidebar_appearance">Erscheinungsbild</span>
+          <div class="theme-switch" role="group" aria-label="Erscheinungsbild">
+            <button id="btn-theme-dark" class="theme-opt active" type="button" data-theme-set="dark">
+              <svg class="ic-xs" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+              <span data-i18n="theme_obsidian_short">Obsidian</span>
             </button>
-            <button id="btn-bento-right" class="btn-gold-sm" type="button">
-              <svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
-              <span id="btn-bento-right-text" data-i18n="btn_settings">Einstellungen</span>
+            <button id="btn-theme-light" class="theme-opt" type="button" data-theme-set="light">
+              <svg class="ic-xs" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+              <span data-i18n="theme_alabaster_short">Alabaster</span>
             </button>
           </div>
         </div>
+
+        <div class="sidebar-control">
+          <label class="sidebar-control-label" for="lang-select" data-i18n="sidebar_language">Sprache</label>
+          <select id="lang-select" class="sidebar-select" aria-label="Sprache wählen">
+            <option value="de">DE · Deutsch</option>
+            <option value="en">EN · English</option>
+            <option value="es">ES · Español</option>
+            <option value="fr">FR · Français</option>
+            <option value="it">IT · Italiano</option>
+            <option value="pt">PT · Português</option>
+            <option value="nl">NL · Nederlands</option>
+            <option value="pl">PL · Polski</option>
+            <option value="tr">TR · Türkçe</option>
+            <option value="ja">JA · 日本語</option>
+          </select>
+        </div>
+
+        <div id="status-pill" class="sidebar-status" title="Systemstatus">
+          <span class="status-dot"></span>
+          <div class="sidebar-status-body">
+            <span id="status-pill-text" class="sidebar-status-main" data-i18n="status_connecting">Verbinde…</span>
+            <span id="sidebar-profile-line" class="sidebar-status-sub">—</span>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- ==================== MAIN CONTENT AREA ==================== -->
+    <main class="main-wrap">
+      <!-- ==================== TAB 1: COCKPIT ==================== -->
+      <section id="panel-cockpit" class="tab-panel active" role="tabpanel" aria-labelledby="tab-btn-cockpit">
+        <!-- Compact Flagship Header -->
+        <header class="cockpit-header">
+          <div class="cockpit-header-left">
+            <div class="eyebrow-row">
+              <span class="gold-dot"></span>
+              <span id="hero-hardware" class="eyebrow-text">Lokale KI-Workstation</span>
+              <span id="hero-badge" class="eyebrow-pill" data-i18n="hero_ready">BEREIT</span>
+              <span id="activity-pill" class="activity-pill idle hidden">
+                <span class="activity-dot"></span>
+                <span id="activity-text">Bereit</span>
+                <span id="activity-vram" class="activity-vram hidden"></span>
+              </span>
+            </div>
+            <h1 id="hero-title" class="page-title" data-i18n="hero_title_default">Lokales KI-Cockpit</h1>
+            <p id="hero-sub" class="page-sub" data-i18n="hero_sub_default">Alle lokalen Dienste, GPU-Modi und Hardware-Sensoren auf einen Blick.</p>
+            <div id="model-pill" class="model-chip hidden">
+              <svg class="ic-xs" viewBox="0 0 24 24"><path d="m12 3 1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2Z"/></svg>
+              <span id="model-pill-text">Modell</span>
+            </div>
+          </div>
+
+          <div class="cockpit-header-right">
+            <div id="hero-right-profiles" class="profile-switcher hidden" role="group" aria-label="GPU-Profil umschalten"></div>
+            <div id="hero-right-actions" class="header-actions-fallback">
+              <button id="hero-btn-diag" class="btn-subtle" type="button">
+                <svg class="ic" viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+                <span data-i18n="btn_diagnose">Diagnose</span>
+              </button>
+              <button id="hero-btn-scan" class="btn-gold-sm" type="button">
+                <svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                <span data-i18n="btn_scan">System scannen</span>
+              </button>
+            </div>
+            <button id="btn-refresh" class="btn-subtle btn-refresh" type="button" title="Jetzt aktualisieren">
+              <svg class="ic" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/></svg>
+              <span data-i18n="btn_refresh">Aktualisieren</span>
+            </button>
+          </div>
+        </header>
+
+        <!-- Empty-state onboarding card (only when 0 services configured) -->
+        <section id="onboarding-card" class="card onboarding-card hidden">
+          <div class="onboard-body">
+            <div>
+              <h3 data-i18n="onboard_title">Noch keine lokalen KI-Werkzeuge erkannt</h3>
+              <p class="card-sub">Klicke auf „System jetzt scannen“, um lokal laufende Dienste automatisch zu finden, oder lege sie manuell an.</p>
+            </div>
+            <div class="onboard-actions">
+              <button id="btn-onboard-scan" class="btn-gold-sm" type="button" data-i18n="onboard_scan">System jetzt scannen</button>
+              <button id="btn-onboard-settings" class="btn-subtle" type="button" data-i18n="onboard_manual">Manuell in Einstellungen</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== LIVE HARDWARE TELEMETRY ==================== -->
+        <section class="section-block" aria-label="Live Hardware-Telemetrie">
+          <div class="section-head">
+            <div>
+              <h2 class="section-title" data-i18n="telemetry_title">System-Telemetrie</h2>
+              <p class="section-sub" data-i18n="telemetry_sub">Temperatur, Leistung, Speicher und Datenträger live</p>
+            </div>
+            <div class="section-meta-pills">
+              <span id="uptime-pill" class="meta-pill">Uptime —</span>
+              <span class="meta-pill"><span id="meta-left-label">Hardware</span>: <strong id="meta-left-val">—</strong></span>
+              <span class="meta-pill">Host: <strong id="meta-host">—</strong></span>
+            </div>
+          </div>
+
+          <!-- Primary Thermal & Power Trio -->
+          <div id="thermal-strip" class="thermal-trio">
+            <div id="thermal-cpu-card" class="kpi-card thermal-card thermal-na">
+              <div class="kpi-top">
+                <span class="kpi-label">
+                  <span id="thermal-cpu-dot" class="thermal-dot"></span>
+                  <span data-i18n="telemetry_cpu_temp">CPU-Temp</span>
+                </span>
+                <span id="cpu-temp-badge" class="kpi-badge">—</span>
+              </div>
+              <div id="cpu-temp-val" class="kpi-value">— °C</div>
+              <div id="cpu-thermal-sub" class="kpi-sub">Sensor wird geprüft…</div>
+            </div>
+
+            <div id="thermal-gpu-card" class="kpi-card thermal-card thermal-na">
+              <div class="kpi-top">
+                <span class="kpi-label">
+                  <span id="thermal-gpu-dot" class="thermal-dot"></span>
+                  <span data-i18n="telemetry_gpu_temp">GPU-Temp</span>
+                </span>
+                <span id="gpu-temp-badge" class="kpi-badge">—</span>
+              </div>
+              <div id="gpu-temp-val" class="kpi-value">— °C</div>
+              <div id="gpu-thermal-sub" class="kpi-sub">Sensor wird geprüft…</div>
+            </div>
+
+            <div id="thermal-power-card" class="kpi-card thermal-card thermal-na">
+              <div class="kpi-top">
+                <span class="kpi-label">
+                  <span id="thermal-power-dot" class="thermal-dot"></span>
+                  <span data-i18n="telemetry_power">Leistung</span>
+                </span>
+                <span class="kpi-badge">Watt</span>
+              </div>
+              <div id="total-power-val" class="kpi-value">— W</div>
+              <div id="power-breakdown-sub" class="kpi-sub">CPU — W · GPU — W</div>
+              <!-- Hidden legacy ids kept for compatibility -->
+              <span id="cpu-power-val" class="sr-only">— W</span>
+              <span id="gpu-power-val" class="sr-only">— W</span>
+            </div>
+          </div>
+
+          <!-- Resource Bars Grid: VRAM (opt), RAM, CPU, System-SSD (/), Data-SSD (/var/models2) -->
+          <div id="gauges-row" class="metrics-grid">
+            <div id="gauge-card-vram" class="metric-card hidden">
+              <div class="metric-head">
+                <span class="metric-label" data-i18n="gauge_vram">GPU VRAM</span>
+                <span id="pct-vram" class="metric-pct">0%</span>
+              </div>
+              <div class="metric-bar"><span id="bar-vram" class="metric-fill"></span></div>
+              <div id="sub-vram" class="metric-sub">—</div>
+            </div>
+
+            <div class="metric-card">
+              <div class="metric-head">
+                <span class="metric-label" data-i18n="gauge_ram">RAM</span>
+                <span id="pct-ram" class="metric-pct">0%</span>
+              </div>
+              <div class="metric-bar"><span id="bar-ram" class="metric-fill"></span></div>
+              <div id="sub-ram" class="metric-sub">—</div>
+            </div>
+
+            <div class="metric-card">
+              <div class="metric-head">
+                <span class="metric-label" data-i18n="gauge_cpu">CPU-Last</span>
+                <span id="pct-cpu" class="metric-pct">0%</span>
+              </div>
+              <div class="metric-bar"><span id="bar-cpu" class="metric-fill"></span></div>
+              <div id="sub-cpu" class="metric-sub">—</div>
+            </div>
+
+            <div class="metric-card">
+              <div class="metric-head">
+                <span class="metric-label"><span data-i18n="gauge_disk">System-SSD</span> <code class="mount-tag">/</code></span>
+                <span id="pct-disk" class="metric-pct">0%</span>
+              </div>
+              <div class="metric-bar"><span id="bar-disk" class="metric-fill"></span></div>
+              <div id="sub-disk" class="metric-sub">—</div>
+            </div>
+
+            <div id="gauge-card-data-disk" class="metric-card">
+              <div class="metric-head">
+                <span class="metric-label"><span data-i18n="gauge_data_disk">Daten-SSD</span> <code class="mount-tag">/var/models2</code></span>
+                <span id="pct-data-disk" class="metric-pct">—</span>
+              </div>
+              <div class="metric-bar"><span id="bar-data-disk" class="metric-fill"></span></div>
+              <div id="sub-data-disk" class="metric-sub">—</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== SCHNELLSTART ==================== -->
+        <section id="quick-section" class="section-block" aria-label="Schnellstart">
+          <div class="section-head">
+            <div>
+              <h2 class="section-title" data-i18n="quick_title">Schnellstart</h2>
+            </div>
+            <span id="access-hint" class="section-hint">Lokal erreichbar</span>
+          </div>
+          <div id="quick-grid" class="quick-grid"></div>
+        </section>
+
+        <!-- ==================== DIENSTE-UEBERSICHT ==================== -->
+        <section class="section-block" aria-label="Dienste-Übersicht">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h2 class="card-title" data-i18n="services_title">Wer arbeitet gerade?</h2>
+                <p class="card-sub" data-i18n="services_sub">Live-Status aller konfigurierten Dienste</p>
+              </div>
+              <div class="card-head-actions">
+                <span id="svc-count" class="count-pill">0 / 0 aktiv</span>
+                <button id="btn-open-diag" class="btn-subtle" type="button">
+                  <svg class="ic" viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+                  <span data-i18n="btn_diagnose">Diagnose</span>
+                </button>
+                <button id="btn-bento-right" class="btn-gold-sm" type="button">
+                  <svg class="ic" viewBox="0 0 24 24"><path d="M22 2 11 13"/><path d="m22 2-7 20-4-9-9-4Z"/></svg>
+                  <span id="btn-bento-right-text" data-i18n="btn_settings">Einstellungen</span>
+                </button>
+              </div>
+            </div>
+            <div id="services-list" class="services-list"></div>
+          </div>
+        </section>
       </section>
-    </section>
 
     <!-- ==================== TAB 2: OPTIONAL WEBHOOK ==================== -->
     <section id="panel-webhook" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-webhook">
@@ -329,7 +383,7 @@
       </div>
 
       <div id="help-list" class="help-list">
-        <article class="help-item open" data-cat="tools" data-search="was ist was werkzeuge ollama llama.cpp vllm open webui anythingllm comfyui forge n8n voice">
+        <article class="help-item open" data-cat="tools" data-search="was ist was werkzeuge ollama llama.cpp vllm xe-serve open webui anythingllm comfyui forge n8n voice">
           <button class="help-trigger" type="button" aria-expanded="true">
             <span class="help-num">01</span>
             <span class="help-title">Was ist was? Die wichtigsten lokalen KI-Tools im Überblick</span>
@@ -338,12 +392,12 @@
           <div class="help-body">
             <div class="mini-cards">
               <div class="mini-card">
-                <h4>LLM-Motoren (Ollama, llama.cpp, vLLM)</h4>
+                <h4>LLM-Motoren (Ollama, llama.cpp, vLLM, xe-serve)</h4>
                 <p>Der Motor im Hintergrund: Lädt das eigentliche Sprachmodell in deinen Grafik- oder Arbeitsspeicher und stellt eine lokale API bereit.</p>
               </div>
               <div class="mini-card">
                 <h4>Chat-Oberflächen (Open WebUI, AnythingLLM, LibreChat)</h4>
-                <p>Dein privates Chat-Fenster – vollständig lokal auf deinem Rechner. Verbindet sich im Hintergrund mit deinem LLM-Motor.</p>
+                <p>Dein privates Chat-Fenster – wie ein Cloud-Chat, aber 100 % lokal auf deinem Rechner. Verbindet sich im Hintergrund mit deinem LLM-Motor.</p>
               </div>
               <div class="mini-card">
                 <h4>Bild &amp; Video (ComfyUI, Automatic1111 / Forge)</h4>
@@ -536,7 +590,7 @@
               <input id="set-title" class="input" type="text" placeholder="Kallubi AI Hub">
             </div>
             <div>
-              <label class="field-label" for="set-badge">Optionales Badge (z. B. Workstation, GPU-Server)</label>
+              <label class="field-label" for="set-badge">Optionales Badge (z. B. Workstation, B60)</label>
               <input id="set-badge" class="input" type="text" placeholder="Leer lassen zum Ausblenden">
             </div>
           </div>
@@ -641,7 +695,8 @@
         </div>
       </div>
     </section>
-  </main>
+    </main>
+  </div>
 
   <!-- ==================== MODAL: SYSTEM-DIAGNOSE ==================== -->
   <div id="diag-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="diag-title">
@@ -834,7 +889,7 @@
   <!-- Toast -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-  <script src="/static/i18n.js?v=4"></script>
-  <script src="/static/app.js?v=4"></script>
+  <script src="/static/i18n.js?v=1.0.0" defer></script>
+  <script src="/static/app.js?v=1.0.0" defer></script>
 </body>
 </html>
