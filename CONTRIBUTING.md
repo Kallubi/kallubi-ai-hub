@@ -1,4 +1,4 @@
-# Contributing
+# Contributing to Kallubi AI Hub v1.0.0 Universal
 
 Thanks for your interest!
 

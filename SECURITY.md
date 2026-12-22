@@ -1,4 +1,4 @@
-# Security Policy
+# Security Policy (Kallubi AI Hub v1.0.0 Universal)
 
 ## Reporting a vulnerability
 Please do not open a public issue for security problems. Use the repository's private vulnerability reporting ("Security" tab → "Report a vulnerability") on the hosting platform. Reports are handled on a best-effort basis.

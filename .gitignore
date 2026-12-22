@@ -1,4 +1,4 @@
-# Lokale, benutzerspezifische Konfiguration (niemals ins Repo committen)
+# Local, user-specific configuration (never commit to the repo)
 hub-config.json
 .env
 *.env
