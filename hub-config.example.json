@@ -1,0 +1,127 @@
+{
+  "_readme": [
+    "Example configuration for Kallubi AI Hub. Copy to hub-config.json and adjust.",
+    "If hub-config.json is missing, the hub scans the system and builds a config automatically.",
+    "bind: use 127.0.0.1 for local-only access; 0.0.0.0 exposes the hub on your LAN (no built-in auth).",
+    "service.kind: 'systemd' (needs unit), 'docker' (needs container) or 'url' (health check only).",
+    "Optional env vars: HUB_MODE_COMMAND (GPU profile switch script, called as '<cmd> llm|image|status', must print MODE=<name> on status), HUB_NOTIFY_COMMAND and HUB_NOTIFY_ENV_FILE (command-mode webhook; token key HUB_WEBHOOK_TOKEN).",
+    "Never commit real tokens. Keep secrets in an env file readable only by the hub user."
+  ],
+  "version": 1,
+  "title": "Kallubi AI Hub",
+  "badge": "",
+  "hardware_label": "auto",
+  "port": 3090,
+  "bind": "127.0.0.1",
+  "show_mode_switcher": false,
+  "poll_interval_s": 10,
+  "host_override": "",
+  "proxy_port_map": {},
+  "services": [
+    {
+      "id": "ollama",
+      "name": "Ollama",
+      "description": "Local LLM engine",
+      "category": "llm",
+      "kind": "systemd",
+      "unit": "ollama",
+      "container": "",
+      "port": 11434,
+      "url": "",
+      "health_path": "/api/tags",
+      "icon": "cpu",
+      "show_in_quick": false,
+      "enabled": true,
+      "is_llm": true,
+      "profile_id": "llm"
+    },
+    {
+      "id": "open-webui",
+      "name": "Open WebUI",
+      "description": "Local AI chat & documents",
+      "category": "chat",
+      "kind": "url",
+      "unit": "",
+      "container": "",
+      "port": 3000,
+      "url": "",
+      "health_path": "/",
+      "icon": "chat",
+      "show_in_quick": true,
+      "enabled": true,
+      "is_llm": false,
+      "profile_id": ""
+    },
+    {
+      "id": "comfyui",
+      "name": "ComfyUI",
+      "description": "Local image & video generation",
+      "category": "image",
+      "kind": "url",
+      "unit": "",
+      "container": "",
+      "port": 8188,
+      "url": "",
+      "health_path": "/",
+      "icon": "image",
+      "show_in_quick": true,
+      "enabled": true,
+      "is_llm": false,
+      "profile_id": "image"
+    },
+    {
+      "id": "n8n",
+      "name": "n8n Workflows",
+      "description": "Local automations & flows",
+      "category": "automation",
+      "kind": "url",
+      "unit": "",
+      "container": "",
+      "port": 5678,
+      "url": "",
+      "health_path": "/",
+      "icon": "flow",
+      "show_in_quick": true,
+      "enabled": true,
+      "is_llm": false,
+      "profile_id": ""
+    }
+  ],
+  "profiles": [
+    {
+      "id": "llm",
+      "name": "Chat & LLM",
+      "icon": "chat",
+      "description": "Language model active, image generator paused to free VRAM.",
+      "start_services": [
+        "ollama"
+      ],
+      "stop_services": [
+        "comfyui"
+      ],
+      "command": ""
+    },
+    {
+      "id": "image",
+      "name": "Image generation",
+      "icon": "image",
+      "description": "Image generator active, language model paused to free VRAM.",
+      "start_services": [
+        "comfyui"
+      ],
+      "stop_services": [
+        "ollama"
+      ],
+      "command": ""
+    }
+  ],
+  "webhook": {
+    "enabled": false,
+    "name": "Webhook",
+    "subtitle": "Send messages & events via webhook",
+    "mode": "http",
+    "url": "",
+    "env_file": "",
+    "notify_command": ""
+  }
+}

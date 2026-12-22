@@ -1,0 +1,15 @@
+# Lokale, benutzerspezifische Konfiguration (niemals ins Repo committen)
+hub-config.json
+.env
+*.env
+
+# Python Cache
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+
+# Editor / OS
+.DS_Store
+Thumbs.db
+*.swp
