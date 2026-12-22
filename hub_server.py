@@ -994,8 +994,8 @@ def detect_llm_activity(cfg, states_by_id, hardware, active_model, active_profil
         port = active_llm.get("port")
         # Check llama.cpp / xe-serve /slots if available
         if port:
-            st, body = http_probe(port, "/slots", timeout=0.35)
-            if st == 200 and body:
+            ok, st, body, _ = http_probe(port, "/slots", timeout=0.35)
+            if ok and st == 200 and body:
                 try:
                     slots = json.loads(body)
                     if isinstance(slots, list):
