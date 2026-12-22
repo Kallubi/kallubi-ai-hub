@@ -8,7 +8,7 @@
   <link rel="manifest" href="/manifest.json">
   <link rel="icon" type="image/png" href="/favicon.png">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-  <link rel="stylesheet" href="/static/flagship.css?v=1.0.0">
+  <link rel="stylesheet" href="/static/flagship-v5.css?v=1.0.0">
   <script>
     try {
       var t = localStorage.getItem('kallubi_hub_theme');
@@ -29,7 +29,7 @@
       <svg class="ic" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
     </button>
     <div class="mobile-brand">
-      <img src="/static/k-logo.png" alt="Kallubi" width="22" height="22">
+      <span class="logo-frame logo-frame-sm"><img src="/static/k-logo.png" alt="Kallubi" width="28" height="28"></span>
       <span id="mobile-brand-title">Kallubi AI Hub</span>
     </div>
     <button id="btn-mobile-refresh" class="icon-btn" type="button" aria-label="Aktualisieren" title="Aktualisieren">
@@ -43,9 +43,7 @@
     <!-- ==================== FIXED LEFT FLAGSHIP SIDEBAR ==================== -->
     <aside id="sidebar" class="sidebar" aria-label="Hauptnavigation">
       <div class="brand-lockup">
-        <div class="brand-mark">
-          <img src="/static/k-logo.png" alt="Kallubi Logo" width="24" height="24">
-        </div>
+        <div class="brand-mark logo-frame"><img src="/static/k-logo.png" alt="Kallubi Logo" width="38" height="38" class="brand-emblem"></div>
         <div class="brand-text">
           <div class="brand-title-row">
             <span id="brand-title" class="brand-name">Kallubi <em>AI Hub</em></span>
@@ -78,6 +76,10 @@
         <button id="tab-btn-settings" class="nav-item tab-btn" role="tab" aria-selected="false" aria-controls="panel-settings" data-tab="settings" type="button">
           <svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
           <span data-i18n="nav_settings">Einstellungen</span>
+        </button>
+        <button id="btn-open-qr" class="nav-item nav-item-qr" type="button">
+          <svg class="ic" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM19 14h2v2h-2zM14 19h2v2h-2zM18 18h3v3h-3z"/></svg>
+          <span data-i18n="btn_mobile_qr">Handy &amp; Tablet (QR)</span>
         </button>
       </nav>
 
@@ -112,6 +114,10 @@
           </select>
         </div>
 
+        <button id="btn-open-support" class="support-link" type="button">
+          <svg class="ic-xs" viewBox="0 0 24 24"><path d="M12 21s-7-4.4-9.5-9A5.5 5.5 0 0 1 12 6a5.5 5.5 0 0 1 9.5 6C19 16.6 12 21 12 21Z"/></svg>
+          <span data-i18n="support_btn">Kallubi unterstützen (BSV)</span>
+        </button>
         <div id="status-pill" class="sidebar-status" title="Systemstatus">
           <span class="status-dot"></span>
           <div class="sidebar-status-body">
@@ -150,10 +156,6 @@
           <div class="cockpit-header-right">
             <div id="hero-right-profiles" class="profile-switcher hidden" role="group" aria-label="GPU-Profil umschalten"></div>
             <div id="hero-right-actions" class="header-actions-fallback">
-              <button id="hero-btn-diag" class="btn-subtle" type="button">
-                <svg class="ic" viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
-                <span data-i18n="btn_diagnose">Diagnose</span>
-              </button>
               <button id="hero-btn-scan" class="btn-gold-sm" type="button">
                 <svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
                 <span data-i18n="btn_scan">System scannen</span>
@@ -171,7 +173,7 @@
           <div class="onboard-body">
             <div>
               <h3 data-i18n="onboard_title">Noch keine lokalen KI-Werkzeuge erkannt</h3>
-              <p class="card-sub">Klicke auf „System jetzt scannen“, um lokal laufende Dienste automatisch zu finden, oder lege sie manuell an.</p>
+              <p class="card-sub" data-i18n="onboard_sub">Klicke auf „System jetzt scannen“, um lokal laufende Dienste automatisch zu finden, oder lege sie manuell an.</p>
             </div>
             <div class="onboard-actions">
               <button id="btn-onboard-scan" class="btn-gold-sm" type="button" data-i18n="onboard_scan">System jetzt scannen</button>
@@ -188,6 +190,7 @@
               <p class="section-sub" data-i18n="telemetry_sub">Temperatur, Leistung, Speicher und Datenträger live</p>
             </div>
             <div class="section-meta-pills">
+              <span id="os-pill" class="meta-pill meta-pill-os">Linux</span>
               <span id="uptime-pill" class="meta-pill">Uptime —</span>
               <span class="meta-pill"><span id="meta-left-label">Hardware</span>: <strong id="meta-left-val">—</strong></span>
               <span class="meta-pill">Host: <strong id="meta-host">—</strong></span>
@@ -267,7 +270,7 @@
 
             <div class="metric-card">
               <div class="metric-head">
-                <span class="metric-label"><span data-i18n="gauge_disk">System-SSD</span> <code class="mount-tag">/</code></span>
+                <span class="metric-label"><span data-i18n="gauge_disk">System-SSD</span> <code id="disk-mount-tag" class="mount-tag">/</code></span>
                 <span id="pct-disk" class="metric-pct">0%</span>
               </div>
               <div class="metric-bar"><span id="bar-disk" class="metric-fill"></span></div>
@@ -306,11 +309,7 @@
               </div>
               <div class="card-head-actions">
                 <span id="svc-count" class="count-pill">0 / 0 aktiv</span>
-                <button id="btn-open-diag" class="btn-subtle" type="button">
-                  <svg class="ic" viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
-                  <span data-i18n="btn_diagnose">Diagnose</span>
-                </button>
-                <button id="btn-bento-right" class="btn-gold-sm" type="button">
+                <button id="btn-bento-right" class="btn-subtle" type="button">
                   <svg class="ic" viewBox="0 0 24 24"><path d="M22 2 11 13"/><path d="m22 2-7 20-4-9-9-4Z"/></svg>
                   <span id="btn-bento-right-text" data-i18n="btn_settings">Einstellungen</span>
                 </button>
@@ -321,7 +320,7 @@
         </section>
       </section>
 
-    <!-- ==================== TAB 2: OPTIONAL WEBHOOK ==================== -->
+    <!-- ==================== TAB 2: OPTIONAL WEBHOOK / ASSISTANT ==================== -->
     <section id="panel-webhook" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-webhook">
       <div class="webhook-layout">
         <div class="card">
@@ -363,144 +362,168 @@
     <section id="panel-help" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-help">
       <div class="help-hero">
         <div>
-          <div class="hero-eyebrow"><span class="gold-dot"></span><span>KI FÜR DUMMIES · OHNE FACHCHINESISCH</span></div>
+          <div class="hero-eyebrow"><span class="gold-dot"></span><span data-i18n="help_eyebrow">SCHNELLSTART &amp; HANDBUCH</span></div>
           <h2 data-i18n="help_title">Anleitungen &amp; Hilfe</h2>
-          <p>Alles rund um deine lokalen KI-Werkzeuge verständlich, neutral und Schritt für Schritt erklärt.</p>
+          <p data-i18n="help_sub">Alles rund um deine lokalen KI-Werkzeuge verständlich, neutral und Schritt für Schritt erklärt.</p>
         </div>
         <div class="help-search-wrap">
           <svg class="ic search-ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
-          <input id="help-search" class="input search-input" type="search" placeholder="Thema suchen, z. B. Ollama, Docker, GPU, App…">
+          <input id="help-search" class="input search-input" type="search" data-i18n-placeholder="help_search" placeholder="Thema suchen, z. B. Ollama, Docker, GPU, App…">
+        </div>
+      </div>
+
+      <div class="card help-quickstart-box" id="help-quickstart-box">
+        <div class="help-qs-head">
+          <h3 data-i18n="help_qs_title">So öffnest du den Hub</h3>
+          <span class="tag-sm" data-i18n="help_qs_badge">Port 3090 · Lokal</span>
+        </div>
+        <div class="help-qs-grid">
+          <div class="help-qs-item">
+            <strong data-i18n="help_qs_pc_label">Auf diesem PC</strong>
+            <p><code class="mono-pill">http://127.0.0.1:3090</code></p>
+            <span class="field-hint" data-i18n="help_qs_pc_hint">Öffnet sich nach dem Start meist automatisch im Browser.</span>
+          </div>
+          <div class="help-qs-item">
+            <strong data-i18n="help_qs_lan_label">Handy &amp; Tablet (gleiches WLAN)</strong>
+            <p><code class="mono-pill">http://&lt;PC-IP&gt;:3090</code></p>
+            <span class="field-hint" data-i18n="help_qs_lan_hint">Klicke links auf „Handy &amp; Tablet (QR)“ und scanne den Code.</span>
+          </div>
+          <div class="help-qs-item">
+            <strong data-i18n="help_qs_start_label">Einfach starten</strong>
+            <p class="help-qs-files"><code>start-windows.bat</code> · <code>start-macos.command</code> · <code>start-linux.sh</code></p>
+            <span class="field-hint" data-i18n="help_qs_start_hint">Doppelklicken — benötigt nur Python 3.9+, keine Zusatzpakete.</span>
+          </div>
         </div>
       </div>
 
       <div class="chip-row" id="help-chips">
-        <button class="chip active" data-cat="all" type="button">Alle (5)</button>
-        <button class="chip" data-cat="tools" type="button">Werkzeuge</button>
-        <button class="chip" data-cat="profiles" type="button">GPU-Profile</button>
-        <button class="chip" data-cat="setup" type="button">Auto-Erkennung</button>
-        <button class="chip" data-cat="pwa" type="button">App / PWA</button>
-        <button class="chip" data-cat="fix" type="button">Erste Hilfe</button>
+        <button class="chip active" data-cat="all" type="button" data-i18n="chip_all">Alle (5)</button>
+        <button class="chip" data-cat="tools" type="button" data-i18n="chip_tools">Werkzeuge</button>
+        <button class="chip" data-cat="profiles" type="button" data-i18n="chip_profiles">GPU-Profile</button>
+        <button class="chip" data-cat="setup" type="button" data-i18n="chip_setup">Auto-Erkennung</button>
+        <button class="chip" data-cat="pwa" type="button" data-i18n="chip_pwa">App / PWA</button>
+        <button class="chip" data-cat="fix" type="button" data-i18n="chip_fix">Erste Hilfe</button>
       </div>
 
       <div id="help-list" class="help-list">
-        <article class="help-item open" data-cat="tools" data-search="was ist was werkzeuge ollama llama.cpp vllm xe-serve open webui anythingllm comfyui forge n8n voice">
+        <article class="help-item open" data-cat="tools" data-search="was ist was tools werkzeuge ollama llama.cpp vllm xe-serve open webui anythingllm comfyui forge n8n voice">
           <button class="help-trigger" type="button" aria-expanded="true">
             <span class="help-num">01</span>
-            <span class="help-title">Was ist was? Die wichtigsten lokalen KI-Tools im Überblick</span>
+            <span class="help-title" data-i18n="h1_title">Was ist was? Die wichtigsten lokalen KI-Tools im Überblick</span>
             <svg class="ic chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
           </button>
           <div class="help-body">
             <div class="mini-cards">
               <div class="mini-card">
-                <h4>LLM-Motoren (Ollama, llama.cpp, vLLM, xe-serve)</h4>
-                <p>Der Motor im Hintergrund: Lädt das eigentliche Sprachmodell in deinen Grafik- oder Arbeitsspeicher und stellt eine lokale API bereit.</p>
+                <h4 data-i18n="h1_c1_h">LLM-Motoren (Ollama, llama.cpp, vLLM, xe-serve)</h4>
+                <p data-i18n="h1_c1_p">Der Motor im Hintergrund: Lädt das eigentliche Sprachmodell in deinen Grafik- oder Arbeitsspeicher und stellt eine lokale API bereit.</p>
               </div>
               <div class="mini-card">
-                <h4>Chat-Oberflächen (Open WebUI, AnythingLLM, LibreChat)</h4>
-                <p>Dein privates Chat-Fenster – wie ein Cloud-Chat, aber 100 % lokal auf deinem Rechner. Verbindet sich im Hintergrund mit deinem LLM-Motor.</p>
+                <h4 data-i18n="h1_c2_h">Chat-Oberflächen (Open WebUI, AnythingLLM, LibreChat)</h4>
+                <p data-i18n="h1_c2_p">Dein privates Chat-Fenster – wie ChatGPT, aber 100 % lokal auf deinem Rechner. Verbindet sich im Hintergrund mit deinem LLM-Motor.</p>
               </div>
               <div class="mini-card">
-                <h4>Bild &amp; Video (ComfyUI, Automatic1111 / Forge)</h4>
-                <p>Deine lokale Bilder-Werkstatt für Grafiken, Produktfotos und kreative Motive direkt auf deiner GPU – ohne Abo und ohne Cloud.</p>
+                <h4 data-i18n="h1_c3_h">Bild &amp; Video (ComfyUI, Automatic1111 / Forge)</h4>
+                <p data-i18n="h1_c3_p">Deine lokale Bilder-Werkstatt für Grafiken, Produktfotos und kreative Motive direkt auf deiner GPU – ohne Abo und ohne Cloud.</p>
               </div>
               <div class="mini-card">
-                <h4>Automation (n8n, Flowise)</h4>
-                <p>Dein digitaler Fließband-Helfer: Verbindet lokale KI, Dateien, Kalender oder Webhooks zu vollautomatischen Abläufen.</p>
+                <h4 data-i18n="h1_c4_h">Automation (n8n, Flowise)</h4>
+                <p data-i18n="h1_c4_p">Dein digitaler Fließband-Helfer: Verbindet lokale KI, Dateien, Kalender oder Webhooks zu vollautomatischen Abläufen.</p>
               </div>
               <div class="mini-card">
-                <h4>Stimme / Voice (Whisper, Kokoro, Piper)</h4>
-                <p>Wandelt gesprochene Sprache in Text um oder liest Antworten natürlich vor – komplett offline im lokalen Netzwerk.</p>
+                <h4 data-i18n="h1_c5_h">Stimme / Voice (Whisper, Kokoro, Piper)</h4>
+                <p data-i18n="h1_c5_p">Wandelt gesprochene Sprache in Text um oder liest Antworten natürlich vor – komplett offline im lokalen Netzwerk.</p>
               </div>
               <div class="mini-card">
-                <h4>Kallubi AI Hub (dieses Cockpit)</h4>
-                <p>Die Schaltzentrale über allem: Zeigt dir nur die Tools, die du wirklich installiert hast, mit Live-Status, 1-Klick-Start und Diagnose.</p>
+                <h4 data-i18n="h1_c6_h">Kallubi AI Hub (dieses Cockpit)</h4>
+                <p data-i18n="h1_c6_p">Die Schaltzentrale über allem: Zeigt dir nur die Tools, die du wirklich installiert hast, mit Live-Status, 1-Klick-Start und Diagnose.</p>
               </div>
             </div>
           </div>
         </article>
 
-        <article class="help-item" data-cat="profiles" data-search="gpu profile arbeitsmodi vram umschalten chat bilder video stromsparmodus">
+        <article class="help-item" data-cat="profiles" data-search="gpu profile profiles arbeitsmodi work modes vram switch umschalten chat bilder images video">
           <button class="help-trigger" type="button" aria-expanded="false">
             <span class="help-num">02</span>
-            <span class="help-title">Arbeitsmodi &amp; GPU-Profile – warum und wann umschalten?</span>
+            <span class="help-title" data-i18n="h2_title">Arbeitsmodi &amp; GPU-Profile – warum und wann umschalten?</span>
             <svg class="ic chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
           </button>
           <div class="help-body">
-            <p class="help-p">Große Sprachmodelle und Bildgeneratoren brauchen viel <b>Grafikspeicher (VRAM)</b>. Wenn beide gleichzeitig laufen, wird der Speicher knapp und Programme stürzen ab oder werden extrem langsam.</p>
+            <p class="help-p" data-i18n-html="h2_p">Große Sprachmodelle und Bildgeneratoren brauchen viel <b>Grafikspeicher (VRAM)</b>. Wenn beide gleichzeitig laufen, wird der Speicher knapp und Programme stürzen ab oder werden extrem langsam.</p>
             <ul class="help-ul">
-              <li><b>Mehrere GPU-Tools?</b> Lege unter <i>Einstellungen → Arbeitsmodi / GPU-Profile</i> einfach 2, 3 oder mehr Profile an (z. B. <b>Chat &amp; Code</b>, <b>Bilder</b>, <b>Video</b> oder <b>Stromsparmodus</b>) und wähle aus, welche Dienste jeweils laufen und welche pausieren.</li>
-              <li><b>Nur ein Tool oder genug VRAM?</b> Schalte den Profil-Umschalter in den Einstellungen einfach aus – dann bleibt deine Hero-Leiste maximal aufgeräumt.</li>
+              <li data-i18n-html="h2_li1"><b>Mehrere GPU-Tools?</b> Lege unter <i>Einstellungen → Arbeitsmodi / GPU-Profile</i> einfach 2, 3 oder mehr Profile an (z. B. <b>Chat &amp; Code</b>, <b>Bilder</b>, <b>Video</b> oder <b>Stromsparmodus</b>) und wähle aus, welche Dienste jeweils laufen und welche pausieren.</li>
+              <li data-i18n-html="h2_li2"><b>Nur ein Tool oder genug VRAM?</b> Schalte den Profil-Umschalter in den Einstellungen einfach aus – dann bleibt deine Hero-Leiste maximal aufgeräumt.</li>
             </ul>
           </div>
         </article>
 
-        <article class="help-item" data-cat="setup" data-search="auto erkennung system scannen dienste hinzufuegen systemd docker url proxy port">
+        <article class="help-item" data-cat="setup" data-search="auto erkennung detection system scan scannen services dienste systemd docker web app proxy port">
           <button class="help-trigger" type="button" aria-expanded="false">
             <span class="help-num">03</span>
-            <span class="help-title">Auto-Erkennung, eigene Dienste &amp; Proxy-Ports einrichten</span>
+            <span class="help-title" data-i18n="h3_title">Auto-Erkennung, eigene Dienste &amp; Proxy-Ports einrichten</span>
             <svg class="ic chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
           </button>
           <div class="help-body">
-            <p class="help-p">Beim ersten Start durchsucht der Hub automatisch lokale Ports, <code>systemd</code>-Dienste und Docker-Container. Später kannst du unter <b>Einstellungen</b> jederzeit nachjustieren:</p>
+            <p class="help-p" data-i18n-html="h3_p">Beim ersten Start durchsucht der Hub automatisch lokale Ports, <code>systemd</code>-Dienste und Docker-Container. Später kannst du unter <b>Einstellungen</b> jederzeit nachjustieren:</p>
             <ul class="help-ul">
-              <li><b>System neu scannen:</b> Findet neu installierte Tools automatisch und zeigt dir eine Vorschau, bevor du sie übernimmst.</li>
-              <li><b>3 Dienst-Typen:</b> <code>systemd</code> (Linux-Dienste), <code>docker</code> (Container-Namen) oder <code>url</code> (beliebige Web-Apps über Port oder Adresse).</li>
-              <li><b>Proxy-Port-Mapping:</b> Falls du den Hub über einen Reverse-Proxy im LAN aufrufst (z. B. Open WebUI auf Port <code>3080</code> statt <code>3000</code>), trägst du einfach <code>3000 → 3080</code> ein.</li>
+              <li data-i18n-html="h3_li1"><b>System neu scannen:</b> Findet neu installierte Tools automatisch und zeigt dir eine Vorschau, bevor du sie übernimmst.</li>
+              <li data-i18n-html="h3_li2"><b>3 Dienst-Typen:</b> <code>systemd</code> (Linux-Dienste), <code>docker</code> (Container-Namen) oder <code>Web-App</code> (beliebige Web-Apps über Port oder Adresse).</li>
+              <li data-i18n-html="h3_li3"><b>Proxy-Port-Mapping:</b> Falls du den Hub über einen Reverse-Proxy im LAN aufrufst (z. B. Open WebUI auf Port <code>3080</code> statt <code>3000</code>), trägst du einfach <code>3000 → 3080</code> ein.</li>
             </ul>
           </div>
         </article>
 
-        <article class="help-item" data-cat="pwa" data-search="app pwa installieren windows macos android tablet ipad handy homescreen">
+        <article class="help-item" data-cat="pwa" data-search="app pwa install installieren windows macos android tablet ipad phone handy homescreen">
           <button class="help-trigger" type="button" aria-expanded="false">
             <span class="help-num">04</span>
-            <span class="help-title">Kallubi AI Hub als eigene App (PWA) installieren</span>
+            <span class="help-title" data-i18n="h4_title">Kallubi AI Hub als eigene App (PWA) installieren</span>
             <svg class="ic chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
           </button>
           <div class="help-body">
             <div class="mini-cards two">
               <div class="mini-card">
-                <h4>Desktop (Windows, macOS, Linux)</h4>
-                <p>Hub in Chrome, Edge oder Brave öffnen → rechts in der Adresszeile auf das <b>Installieren-Symbol</b> klicken (oder Menü → <i>Als App installieren</i>). Schon startet der Hub im eigenen Fenster ohne Browser-Leiste.</p>
+                <h4 data-i18n="h4_c1_h">Desktop (Windows, macOS, Linux)</h4>
+                <p data-i18n-html="h4_c1_p">Hub in Chrome, Edge oder Brave öffnen → rechts in der Adresszeile auf das <b>Installieren-Symbol</b> klicken (oder Menü → <i>Als App installieren</i>). Schon startet der Hub im eigenen Fenster ohne Browser-Leiste.</p>
               </div>
               <div class="mini-card">
-                <h4>Tablet &amp; Smartphone (Android / iOS)</h4>
-                <p>Hub im Browser öffnen → Browser-Menü (⋮ bzw. Teilen) → <b>„Zum Startbildschirm hinzufügen“</b> / <b>„App installieren“</b>. Das Kallubi-K-Icon liegt danach direkt auf deinem Homescreen.</p>
+                <h4 data-i18n="h4_c2_h">Tablet &amp; Smartphone (Android / iOS)</h4>
+                <p data-i18n-html="h4_c2_p">Hub im Browser öffnen → Browser-Menü (⋮ bzw. Teilen) → <b>„Zum Startbildschirm hinzufügen“</b> / <b>„App installieren“</b>. Das Kallubi-K-Icon liegt danach direkt auf deinem Homescreen.</p>
               </div>
             </div>
           </div>
         </article>
 
-        <article class="help-item" data-cat="fix" data-search="erste hilfe fehler docker localhost ollama open webui nicht erreichbar port vram">
+        <article class="help-item" data-cat="fix" data-search="erste hilfe quick fix troubleshooting fehler docker localhost ollama open webui port vram">
           <button class="help-trigger" type="button" aria-expanded="false">
             <span class="help-num">05</span>
-            <span class="help-title">Erste Hilfe: Häufige Probleme &amp; schnelle Lösungen</span>
+            <span class="help-title" data-i18n="h5_title">Erste Hilfe: Häufige Probleme &amp; schnelle Lösungen</span>
             <svg class="ic chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
           </button>
           <div class="help-body">
             <ul class="help-ul">
-              <li><b>Open WebUI (Docker) findet Ollama nicht:</b> Der Klassiker! Im Docker-Container zeigt <code>localhost</code> auf den Container selbst. Nutze stattdessen <code>http://host.docker.internal:11434</code> und starte Ollama mit <code>OLLAMA_HOST=0.0.0.0</code>.</li>
-              <li><b>Kachel zeigt „Pausiert“:</b> Der Dienst gehört zu einem anderen GPU-Profil. Einfach auf die Kachel klicken oder oben im Cockpit umschalten.</li>
-              <li><b>Diagnose starten:</b> Im Cockpit auf <b>System-Diagnose</b> klicken – dort siehst du für jeden Dienst die genaue Antwortzeit in Millisekunden und konkrete Lösungstipps.</li>
-              <li><b>Änderungen erscheinen nach Update nicht:</b> Im Browser einmal <code>Strg + F5</code> drücken, damit der Cache neu lädt.</li>
+              <li data-i18n-html="h5_li1"><b>Open WebUI (Docker) findet Ollama nicht:</b> Der Klassiker! Im Docker-Container zeigt <code>localhost</code> auf den Container selbst. Nutze stattdessen <code>http://host.docker.internal:11434</code> und starte Ollama mit <code>OLLAMA_HOST=0.0.0.0</code>.</li>
+              <li data-i18n-html="h5_li2"><b>Kachel zeigt „Pausiert“:</b> Der Dienst gehört zu einem anderen GPU-Profil. Einfach auf die Kachel klicken oder oben im Cockpit umschalten.</li>
+              <li data-i18n-html="h5_li3"><b>Diagnose starten:</b> Im Cockpit auf <b>System-Diagnose</b> klicken – dort siehst du für jeden Dienst die genaue Antwortzeit in Millisekunden und konkrete Lösungstipps.</li>
+              <li data-i18n-html="h5_li4"><b>Änderungen erscheinen nach Update nicht:</b> Im Browser einmal <code>Strg + F5</code> drücken, damit der Cache neu lädt.</li>
             </ul>
           </div>
         </article>
       </div>
-      <div id="help-empty" class="empty-msg hidden">Kein passender Eintrag gefunden – probiere ein anderes Suchwort.</div>
+      <div id="help-empty" class="empty-msg hidden" data-i18n="help_empty">Kein passender Eintrag gefunden – probiere ein anderes Suchwort.</div>
     </section>
 
     <!-- ==================== TAB 4: EINSTELLUNGEN ==================== -->
     <section id="panel-settings" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-settings">
       <div class="settings-head">
         <div>
-          <div class="hero-eyebrow"><span class="gold-dot"></span><span>INDIVIDUELLES COCKPIT · OHNE JSON-GEFRICKEL</span></div>
+          <div class="hero-eyebrow"><span class="gold-dot"></span><span data-i18n="set_eyebrow">COCKPIT ANPASSEN</span></div>
           <h2 data-i18n="set_title">Einstellungen</h2>
-          <p>Passe dein Cockpit genau an deinen Rechner an. Alle Änderungen werden lokal in <code id="cfg-file-name">hub-config.json</code> gespeichert.</p>
+          <p data-i18n="set_sub">Passe Design, Sprache, Dienste und Arbeitsmodi einfach an deinen Rechner an.</p>
         </div>
         <div class="settings-head-btns">
-          <button id="btn-run-discover" class="btn-gold-sm" type="button">
+          <button id="btn-run-discover" class="btn-subtle" type="button">
             <svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
-            <span>System jetzt neu scannen</span>
+            <span data-i18n="onboard_scan">System jetzt scannen</span>
           </button>
         </div>
       </div>
@@ -559,20 +582,14 @@
               </select>
             </div>
           </div>
-          <div class="form-grid-2">
-            <div>
-              <label class="field-label" for="set-poll-interval" data-i18n="set_poll">Aktualisierung</label>
-              <select id="set-poll-interval" class="input">
-                <option value="5">5 s</option>
-                <option value="10" selected>10 s</option>
-                <option value="15">15 s</option>
-                <option value="30">30 s</option>
-              </select>
-            </div>
-            <div>
-              <label class="field-label" for="set-host-override" data-i18n="set_host_override">Host / IP-Überschreibung (optional)</label>
-              <input id="set-host-override" class="input mono" type="text" placeholder="Auto (z. B. workstation.local)">
-            </div>
+          <div class="form-block">
+            <label class="field-label" for="set-poll-interval" data-i18n="set_poll">Aktualisierung</label>
+            <select id="set-poll-interval" class="input">
+              <option value="5">5 s</option>
+              <option value="10" selected>10 s</option>
+              <option value="15">15 s</option>
+              <option value="30">30 s</option>
+            </select>
           </div>
         </div>
 
@@ -580,24 +597,43 @@
         <div class="card">
           <div class="card-head">
             <div>
-              <h3>Allgemein &amp; Anzeige</h3>
-              <p class="card-sub">Titel, Hardware-Anzeige &amp; LAN-Proxy-Ports</p>
+              <h3 data-i18n="set_general_title">Allgemein &amp; Anzeige</h3>
+              <p class="card-sub" data-i18n="set_general_sub">Name und Hardware-Anzeige deines Cockpits</p>
             </div>
           </div>
           <div class="form-grid-2">
             <div>
-              <label class="field-label" for="set-title">Hub-Name</label>
+              <label class="field-label" for="set-title" data-i18n="set_hub_name">Hub-Name</label>
               <input id="set-title" class="input" type="text" placeholder="Kallubi AI Hub">
             </div>
             <div>
-              <label class="field-label" for="set-badge">Optionales Badge (z. B. Workstation, B60)</label>
+              <label class="field-label" for="set-badge" data-i18n="set_badge_label">Optionales Badge (z. B. Workstation, Studio)</label>
               <input id="set-badge" class="input" type="text" placeholder="Leer lassen zum Ausblenden">
             </div>
           </div>
           <div class="form-block">
-            <label class="field-label" for="set-hw">Hardware-Anzeige im Hero</label>
+            <label class="field-label" for="set-hw" data-i18n="set_hw_label">Hardware-Anzeige im Hero</label>
             <input id="set-hw" class="input" type="text" placeholder="auto (erkennt GPU/CPU automatisch)">
-            <p class="field-hint">Lasse <code>auto</code> stehen für automatische GPU-/CPU-Erkennung oder trage deinen eigenen Namen ein.</p>
+            <p class="field-hint" data-i18n="set_hw_hint">Lasse auto stehen für automatische GPU-/CPU-Erkennung oder trage deinen eigenen Namen ein.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Erweiterte Einstellungen (eingeklappt für normale Nutzer) -->
+      <details id="settings-advanced" class="card settings-wide advanced-details">
+        <summary class="advanced-summary">
+          <span data-i18n="set_advanced_title">Erweiterte Einstellungen (LAN-Proxy, Host-IP, Webhook &amp; Konfiguration)</span>
+        </summary>
+        <div class="advanced-body">
+          <div class="form-grid-2">
+            <div>
+              <label class="field-label" for="set-host-override" data-i18n="set_host_override">Host / IP-Überschreibung (optional)</label>
+              <input id="set-host-override" class="input mono" type="text" placeholder="Auto (z. B. ai-pc.local)">
+            </div>
+            <div>
+              <label class="field-label" data-i18n="set_cfg_file_label">Lokale Konfigurationsdatei</label>
+              <p class="field-hint" style="margin-top:8px"><code id="cfg-file-name">hub-config.json</code></p>
+            </div>
           </div>
 
           <div class="form-block">
@@ -608,59 +644,58 @@
             <p class="field-hint">Falls du den Hub über einen Reverse-Proxy im LAN aufrufst (z. B. Open WebUI lokal <code>3000</code> → Proxy <code>3080</code>).</p>
             <div id="proxy-map-list" class="proxy-map-list"></div>
           </div>
-        </div>
 
-        <!-- 2. Optionales Webhook-Plugin -->
-        <div class="card">
-          <div class="card-head">
-            <div>
-              <h3>Assistent / Webhook-Plugin (optional)</h3>
-              <p class="card-sub">Nur sichtbar im Menü, wenn aktiviert</p>
-            </div>
-            <label class="switch" title="Webhook-Tab aktivieren">
-              <input id="set-wh-enabled" type="checkbox">
-              <span class="slider"></span>
-            </label>
-          </div>
-          <div id="wh-settings-fields" class="form-stack">
-            <div class="form-grid-2">
+          <div class="form-block advanced-divider">
+            <div class="card-head" style="margin-bottom:10px">
               <div>
-                <label class="field-label" for="set-wh-name">Tab- &amp; Plugin-Name</label>
-                <input id="set-wh-name" class="input" type="text" placeholder="z. B. n8n Webhook, Discord, Assistent">
+                <h4>Assistent / Webhook-Plugin (optional)</h4>
+                <p class="card-sub">Nur sichtbar im Menü, wenn aktiviert</p>
+              </div>
+              <label class="switch" title="Webhook-Tab aktivieren">
+                <input id="set-wh-enabled" type="checkbox">
+                <span class="slider"></span>
+              </label>
+            </div>
+            <div id="wh-settings-fields" class="form-stack">
+              <div class="form-grid-2">
+                <div>
+                  <label class="field-label" for="set-wh-name">Tab- &amp; Plugin-Name</label>
+                  <input id="set-wh-name" class="input" type="text" placeholder="z. B. n8n Webhook, Discord, Assistent">
+                </div>
+                <div>
+                  <label class="field-label" for="set-wh-mode">Modus</label>
+                  <select id="set-wh-mode" class="input">
+                    <option value="http">HTTP Webhook (POST JSON)</option>
+                    <option value="command">Lokales Notify-Skript</option>
+                  </select>
+                </div>
               </div>
               <div>
-                <label class="field-label" for="set-wh-mode">Modus</label>
-                <select id="set-wh-mode" class="input">
-                  <option value="http">HTTP Webhook (POST JSON)</option>
-                  <option value="command">Lokales Notify-Skript</option>
-                </select>
+                <label class="field-label" for="set-wh-sub">Untertitel</label>
+                <input id="set-wh-sub" class="input" type="text" placeholder="Nachrichten &amp; Aufgaben direkt senden">
               </div>
+              <div id="wh-http-row">
+                <label class="field-label" for="set-wh-url">Webhook-URL</label>
+                <input id="set-wh-url" class="input" type="url" placeholder="https://…">
+              </div>
+              <div id="wh-cmd-row" class="hidden">
+                <label class="field-label" for="set-wh-cmd">Pfad zum lokalen Skript</label>
+                <input id="set-wh-cmd" class="input mono" type="text" placeholder="/usr/local/bin/mein-notify">
+              </div>
+              <p class="field-hint">Zugangsdaten/Tokens bleiben sicher in Umgebungsvariablen (<code>HUB_WEBHOOK_TOKEN</code>) oder geschützten <code>.env</code>-Dateien – niemals im Browser.</p>
             </div>
-            <div>
-              <label class="field-label" for="set-wh-sub">Untertitel</label>
-              <input id="set-wh-sub" class="input" type="text" placeholder="Nachrichten &amp; Aufgaben direkt senden">
-            </div>
-            <div id="wh-http-row">
-              <label class="field-label" for="set-wh-url">Webhook-URL</label>
-              <input id="set-wh-url" class="input" type="url" placeholder="https://…">
-            </div>
-            <div id="wh-cmd-row" class="hidden">
-              <label class="field-label" for="set-wh-cmd">Pfad zum lokalen Skript</label>
-              <input id="set-wh-cmd" class="input mono" type="text" placeholder="/usr/local/bin/mein-notify">
-            </div>
-            <p class="field-hint">Zugangsdaten/Tokens bleiben sicher in Umgebungsvariablen (<code>HUB_WEBHOOK_TOKEN</code>) oder geschützten <code>.env</code>-Dateien – niemals im Browser.</p>
           </div>
         </div>
-      </div>
+      </details>
 
       <!-- 3. Apps & Dienste -->
       <div class="card settings-wide">
         <div class="card-head">
           <div>
-            <h3>Apps &amp; Dienste verwalten</h3>
-            <p class="card-sub">Aktiviere nur, was du wirklich brauchst – per Klick bearbeiten, umbenennen oder neu anlegen</p>
+            <h3 data-i18n="set_services_title">Apps &amp; Dienste verwalten</h3>
+            <p class="card-sub" data-i18n="set_services_sub">Aktiviere nur, was du wirklich brauchst – per Klick bearbeiten, umbenennen oder neu anlegen</p>
           </div>
-          <button id="btn-add-service" class="btn-gold-sm" type="button">+ Dienst hinzufügen</button>
+          <button id="btn-add-service" class="btn-subtle" type="button" data-i18n="set_add_service">+ Dienst hinzufügen</button>
         </div>
         <div id="settings-services-list" class="settings-list"></div>
       </div>
@@ -669,15 +704,15 @@
       <div class="card settings-wide">
         <div class="card-head">
           <div>
-            <h3>Arbeitsmodi / GPU-Profile</h3>
-            <p class="card-sub">Frei definierbare Profile (2, 3, 4+ oder ausblenden, falls du keinen Umschalter brauchst)</p>
+            <h3 data-i18n="set_profiles_title">Arbeitsmodi / GPU-Profile</h3>
+            <p class="card-sub" data-i18n="set_profiles_sub">Frei definierbare Profile (2, 3, 4+ oder ausblenden, falls du keinen Umschalter brauchst)</p>
           </div>
           <div class="head-controls">
             <label class="check-inline">
               <input id="set-show-switcher" type="checkbox">
-              <span>Umschalter im Cockpit anzeigen</span>
+              <span data-i18n="set_show_switcher">Umschalter im Cockpit anzeigen</span>
             </label>
-            <button id="btn-add-profile" class="btn-gold-sm" type="button">+ Profil hinzufügen</button>
+            <button id="btn-add-profile" class="btn-subtle" type="button" data-i18n="set_add_profile">+ Profil hinzufügen</button>
           </div>
         </div>
         <div id="settings-profiles-list" class="settings-list"></div>
@@ -687,11 +722,11 @@
       <div id="save-bar" class="save-bar">
         <div class="save-bar-info">
           <span id="save-status-dot" class="dot"></span>
-          <span id="save-status-text">Alle Änderungen gespeichert</span>
+          <span id="save-status-text" data-i18n="set_saved">Alle Änderungen gespeichert</span>
         </div>
         <div class="save-bar-btns">
-          <button id="btn-reset-settings" class="btn-subtle" type="button">Verwerfen</button>
-          <button id="btn-save-settings" class="btn-gold-sm" type="button">Einstellungen speichern</button>
+          <button id="btn-reset-settings" class="btn-subtle" type="button" data-i18n="set_reset">Verwerfen</button>
+          <button id="btn-save-settings" class="btn-gold-sm" type="button" data-i18n="set_save">Einstellungen speichern</button>
         </div>
       </div>
     </section>
@@ -754,29 +789,26 @@
         </div>
         <button type="button" class="close-btn" data-close="svc-modal" aria-label="Schließen">✕</button>
       </div>
-      <form id="svc-form" class="form-stack">
+      <form id="svc-form" class="form-stack" novalidate>
         <input id="svc-edit-idx" type="hidden" value="-1">
         <div class="form-grid-2">
           <div>
-            <label class="field-label" for="svc-f-name">Name *</label>
-            <input id="svc-f-name" class="input" type="text" required placeholder="z. B. Open WebUI">
+            <label class="field-label" for="svc-f-name" data-i18n="svc_field_name">Name *</label>
+            <input id="svc-f-name" class="input" type="text" placeholder="z. B. Open WebUI" aria-describedby="svc-f-name-err">
+            <p id="svc-f-name-err" class="field-error hidden" role="alert"></p>
           </div>
           <div>
-            <label class="field-label" for="svc-f-kind">Typ</label>
-            <select id="svc-f-kind" class="input">
-              <option value="url">URL / Lokaler Port</option>
-              <option value="systemd">systemd-Dienst (Linux)</option>
-              <option value="docker">Docker-Container</option>
-            </select>
+            <label class="field-label" for="svc-f-port" data-i18n="svc_field_port">Port (z. B. 3000 oder 11434)</label>
+            <input id="svc-f-port" class="input mono" type="number" min="1" max="65535" placeholder="z. B. 3000">
           </div>
-        </div>
-        <div>
-          <label class="field-label" for="svc-f-desc">Kurzbeschreibung</label>
-          <input id="svc-f-desc" class="input" type="text" placeholder="z. B. Lokaler KI-Chat &amp; Dokumente">
         </div>
         <div class="form-grid-2">
           <div>
-            <label class="field-label" for="svc-f-cat">Kategorie</label>
+            <label class="field-label" for="svc-f-desc" data-i18n="svc_field_desc">Kurzbeschreibung</label>
+            <input id="svc-f-desc" class="input" type="text" placeholder="z. B. Lokaler KI-Chat &amp; Dokumente">
+          </div>
+          <div>
+            <label class="field-label" for="svc-f-cat" data-i18n="svc_field_cat">Kategorie</label>
             <select id="svc-f-cat" class="input">
               <option value="chat">Chat / Oberfläche</option>
               <option value="llm">LLM-Motor</option>
@@ -788,44 +820,53 @@
               <option value="other">Sonstiges</option>
             </select>
           </div>
-          <div>
-            <label class="field-label" for="svc-f-port">Port (optional)</label>
-            <input id="svc-f-port" class="input mono" type="number" min="1" max="65535" placeholder="z. B. 3000">
-          </div>
         </div>
-        <div class="form-grid-2">
-          <div id="svc-f-unit-wrap">
-            <label class="field-label" for="svc-f-unit">systemd Unit-Name</label>
-            <input id="svc-f-unit" class="input mono" type="text" placeholder="z. B. ollama oder open-webui">
+        <label class="check-inline">
+          <input id="svc-f-quick" type="checkbox">
+          <span data-i18n="svc_field_quick">Als Schnellstart-Kachel oben anzeigen</span>
+        </label>
+
+        <details id="svc-advanced" class="advanced-details modal-advanced">
+          <summary class="advanced-summary" data-i18n="svc_advanced_toggle">Erweitert (Dienst-Typ, systemd/Docker, eigene URL &amp; Health-Pfad)</summary>
+          <div class="advanced-body form-stack">
+            <div class="form-grid-2">
+              <div>
+                <label class="field-label" for="svc-f-kind">Typ</label>
+                <select id="svc-f-kind" class="input">
+                  <option value="url">Web-App / Lokaler Port</option>
+                  <option value="systemd">Systemdienst (Linux systemd)</option>
+                  <option value="docker">Docker-Container</option>
+                </select>
+              </div>
+              <div>
+                <label class="field-label" for="svc-f-health">Health-Pfad</label>
+                <input id="svc-f-health" class="input mono" type="text" placeholder="/ oder /v1/models">
+              </div>
+            </div>
+            <div class="form-grid-2">
+              <div id="svc-f-unit-wrap">
+                <label class="field-label" for="svc-f-unit">systemd Unit-Name</label>
+                <input id="svc-f-unit" class="input mono" type="text" placeholder="z. B. ollama oder open-webui">
+              </div>
+              <div id="svc-f-container-wrap">
+                <label class="field-label" for="svc-f-container">Docker Container-Name</label>
+                <input id="svc-f-container" class="input mono" type="text" placeholder="z. B. open-webui">
+              </div>
+            </div>
+            <div>
+              <label class="field-label" for="svc-f-url">Eigene URL (optional, überschreibt Port)</label>
+              <input id="svc-f-url" class="input" type="text" placeholder="http://… (leer = automatisch über Port)">
+            </div>
+            <label class="check-inline">
+              <input id="svc-f-llm" type="checkbox">
+              <span>Ist LLM-Motor (liest aktives Modell aus)</span>
+            </label>
           </div>
-          <div id="svc-f-container-wrap">
-            <label class="field-label" for="svc-f-container">Docker Container-Name</label>
-            <input id="svc-f-container" class="input mono" type="text" placeholder="z. B. open-webui">
-          </div>
-        </div>
-        <div class="form-grid-2">
-          <div>
-            <label class="field-label" for="svc-f-url">Eigene URL (optional, überschreibt Port)</label>
-            <input id="svc-f-url" class="input" type="text" placeholder="http://… (leer = automatisch über Port)">
-          </div>
-          <div>
-            <label class="field-label" for="svc-f-health">Health-Pfad</label>
-            <input id="svc-f-health" class="input mono" type="text" placeholder="/ oder /v1/models">
-          </div>
-        </div>
-        <div class="form-grid-2">
-          <label class="check-inline">
-            <input id="svc-f-quick" type="checkbox">
-            <span>Als Schnellstart-Kachel oben anzeigen</span>
-          </label>
-          <label class="check-inline">
-            <input id="svc-f-llm" type="checkbox">
-            <span>Ist LLM-Motor (liest aktives Modell aus)</span>
-          </label>
-        </div>
+        </details>
+
         <div class="modal-foot">
-          <button type="button" class="btn-subtle" data-close="svc-modal">Abbrechen</button>
-          <button type="submit" class="btn-gold-sm">Übernehmen</button>
+          <button type="button" class="btn-subtle" data-close="svc-modal" data-i18n="switch_cancel">Abbrechen</button>
+          <button type="submit" class="btn-gold-sm" data-i18n="btn_apply">Übernehmen</button>
         </div>
       </form>
     </div>
@@ -889,7 +930,66 @@
   <!-- Toast -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-  <script src="/static/i18n.js?v=1.0.0" defer></script>
-  <script src="/static/app.js?v=1.0.0" defer></script>
+  
+  <!-- ==================== HANDY & TABLET (QR) MODAL ==================== -->
+  <div id="qr-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="qr-modal-title">
+    <div class="modal-card modal-card-qr">
+      <div class="modal-head">
+        <div>
+          <h3 id="qr-modal-title" data-i18n="qr_modal_title">Handy &amp; Tablet verbinden</h3>
+          <p class="card-sub" data-i18n="qr_modal_sub">Scanne den QR-Code im gleichen Heimnetz (WLAN) für die mobile App-Ansicht.</p>
+        </div>
+        <button class="close-btn" type="button" data-close="qr-modal" aria-label="Schließen">✕</button>
+      </div>
+      <div class="qr-body">
+        <div id="qr-svg-box" class="qr-svg-frame" aria-label="QR-Code für lokalen Hub"></div>
+        <div class="qr-url-row">
+          <code id="qr-url-code" class="qr-url-code">http://127.0.0.1:3090</code>
+          <button id="btn-copy-qr-url" class="btn-subtle btn-sm" type="button" data-i18n="btn_copy">Kopieren</button>
+        </div>
+        <ol class="qr-steps">
+          <li data-i18n="qr_step_1">QR-Code mit der Kamera auf Handy oder Tablet (Android / iPadOS) scannen.</li>
+          <li data-i18n="qr_step_2">Im Browser auf „Zum Startbildschirm hinzufügen“ tippen — startet als Vollbild-App.</li>
+        </ol>
+      </div>
+      <div class="modal-foot">
+        <span></span>
+        <div class="modal-btns">
+          <button type="button" class="btn-subtle" data-close="qr-modal">Schließen</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="pay-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="pay-modal-title">
+    <div class="modal-card modal-card-qr">
+      <div class="modal-head">
+        <div>
+          <h3 id="pay-modal-title" data-i18n="support_title">Kallubi unterstützen</h3>
+          <p class="card-sub" data-i18n="support_sub">Gefällt dir der Hub? Unterstütze die Weiterentwicklung mit BSV.</p>
+        </div>
+        <button class="close-btn" type="button" data-close="pay-modal" aria-label="Schließen">✕</button>
+      </div>
+      <div class="qr-body">
+        <div class="pay-amounts" role="group" aria-label="Betrag">
+          <button type="button" class="pay-amt active" data-amt="0.01">0.01 BSV</button>
+          <button type="button" class="pay-amt" data-amt="0.05">0.05 BSV</button>
+          <button type="button" class="pay-amt" data-amt="0.1">0.1 BSV</button>
+          <button type="button" class="pay-amt" data-amt="">Frei</button>
+        </div>
+        <div id="pay-qr-box" class="qr-svg-frame" aria-label="BSV QR"></div>
+        <div class="qr-url-row">
+          <code id="pay-addr-code" class="qr-url-code">—</code>
+          <button id="btn-copy-pay-addr" class="btn-subtle btn-sm" type="button" data-i18n="btn_copy">Kopieren</button>
+        </div>
+        <p class="pay-note" data-i18n="support_note">100 % freiwillig · Direkt von Wallet zu Wallet · Apache-2.0 Open Source</p>
+        <a class="pay-link" href="https://kallubi-bsv-explorer.de/" target="_blank" rel="noopener">kallubi-bsv-explorer.de</a>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/qr.js?v=1.0.0"></script>
+  <script src="/static/i18n.js?v=5.0.0" defer></script>
+  <script src="/static/app.js?v=5.0.0" defer></script>
 </body>
 </html>

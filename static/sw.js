@@ -1,6 +1,6 @@
-/* Kallubi AI Hub Service Worker – Cache Reset & Network-First */
+/* Kallubi AI Hub v1.0.0 Universal Service Worker */
 const CACHE = 'kallubi-hub-v1';
-const PRECACHE = ['/static/k-logo.png', '/icon-192.png', '/icon-512.png', '/icon.svg'];
+const PRECACHE = ['/static/k-logo.png', '/static/qr.js', '/icon-192.png', '/icon-512.png', '/icon.svg'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(PRECACHE)).catch(() => {}));

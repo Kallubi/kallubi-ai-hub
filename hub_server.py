@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Kallubi AI Hub 1.0 - Flagship Local AI Cockpit (stdlib-only).
+"""Kallubi AI Hub v1.0.0 (Universal) - Local AI Cockpit for Linux, Windows & macOS (stdlib-only).
 
 Zero external dependencies (Python 3.9+ stdlib only).
 Configuration is stored locally in hub-config.json (ignored by git).
@@ -16,7 +16,9 @@ import re
 import shlex
 import shutil
 import socket
+import ctypes
 import subprocess
+import sys
 import threading
 import time
 import urllib.error
@@ -28,12 +30,15 @@ CONFIG_PATH = os.environ.get("HUB_CONFIG_PATH") or os.path.join(BASE, "hub-confi
 EXAMPLE_CONFIG_PATH = os.path.join(BASE, "hub-config.example.json")
 
 CFG_LOCK = threading.RLock()
-ALLOWED_KINDS = ("url", "systemd", "docker")
+APP_VERSION = "1.0.0"
+DEFAULT_SUPPORT_BSV_ADDRESS = "1GfSE7sTKV5Z5h41fDkWTyVrKtwrzLrqsZ"
+_SERVER_PORT = 3090
+ALLOWED_KINDS = ("url", "systemd", "docker", "windows_service", "launchd")
 ALLOWED_CATEGORIES = ("chat", "llm", "image", "automation", "voice", "api", "system", "other")
 ALLOWED_ICONS = ("chat", "cpu", "image", "flow", "voice", "api", "shield", "server", "spark", "wrench")
 
 SW_JS = """const CACHE = 'kallubi-hub-v1';
-const PRECACHE = ['/static/k-logo.png', '/icon-192.png', '/icon-512.png', '/icon.svg'];
+const PRECACHE = ['/static/k-logo.png', '/static/qr.js', '/icon-192.png', '/icon-512.png', '/icon.svg'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(PRECACHE)).catch(() => {}));
@@ -68,9 +73,11 @@ self.addEventListener('fetch', (e) => {
 """
 
 STATIC_FILES = {
-    "/static/flagship.css": ("flagship.css", "text/css; charset=utf-8"),
-    "/static/app.css": ("flagship.css", "text/css; charset=utf-8"),
+    "/static/flagship-v5.css": ("flagship-v5.css", "text/css; charset=utf-8"),
+    "/static/app.css": ("flagship-v5.css", "text/css; charset=utf-8"),
+            "/static/v4-theme.css": ("v4-theme.css", "text/css; charset=utf-8"),
     "/static/i18n.js": ("i18n.js", "application/javascript; charset=utf-8"),
+    "/static/qr.js": ("qr.js", "application/javascript; charset=utf-8"),
             "/static/app.js": ("app.js", "application/javascript; charset=utf-8"),
     "/static/k-logo.png": ("k-logo.png", "image/png"),
     "/icon-192.png": ("icon-192.png", "image/png"),
@@ -229,7 +236,7 @@ KNOWN_TOOLS = [
         "description": "Lokale Bild- & Videogenerierung",
         "category": "image",
         "ports": [8188],
-        "units": ["comfyui"],
+        "units": ["comfyui", "b60-comfyui"],
         "docker_hints": ["comfyui"],
         "health_path": "/",
         "icon": "image",
@@ -257,7 +264,7 @@ KNOWN_TOOLS = [
         "description": "Lokale Automationen & Flows",
         "category": "automation",
         "ports": [5678],
-        "units": ["n8n"],
+        "units": ["n8n", "b60-n8n"],
         "docker_hints": ["n8n"],
         "health_path": "/",
         "icon": "flow",
@@ -285,7 +292,7 @@ KNOWN_TOOLS = [
         "description": "Lokale Sprachausgabe / Spracherkennung",
         "category": "voice",
         "ports": [8002, 8880],
-        "units": ["voice", "whisper", "kokoro", "piper"],
+        "units": ["b60-voice", "whisper", "kokoro", "piper"],
         "docker_hints": ["whisper", "kokoro", "openedai-speech", "piper"],
         "health_path": "/",
         "icon": "voice",
@@ -299,7 +306,7 @@ KNOWN_TOOLS = [
         "description": "Geschuetzter lokaler API-Endpunkt",
         "category": "api",
         "ports": [8001],
-        "units": ["llm-api-proxy"],
+        "units": ["b60-api-proxy"],
         "docker_hints": [],
         "health_path": "/v1/models",
         "icon": "api",
@@ -313,7 +320,7 @@ KNOWN_TOOLS = [
         "description": "Automatischer Dienst-Waechter",
         "category": "system",
         "ports": [],
-        "units": ["hub-watchdog.timer"],
+        "units": ["b60-watchdog.timer"],
         "docker_hints": [],
         "health_path": "",
         "icon": "shield",
@@ -473,6 +480,11 @@ def sanitize_config(raw):
         "env_file": str(wh_in.get("env_file") or "").strip()[:200],
         "notify_command": str(wh_in.get("notify_command") or "").strip()[:200],
     }
+    sup_in = raw.get("support") if isinstance(raw.get("support"), dict) else {}
+    addr = str(sup_in.get("bsv_address", DEFAULT_SUPPORT_BSV_ADDRESS) or "").strip()
+    if not re.fullmatch(r"1[1-9A-HJ-NP-Za-km-z]{25,34}", addr):
+        addr = ""
+    out["support"] = {"enabled": bool(sup_in.get("enabled", True)) and bool(addr), "bsv_address": addr}
     return out
 
 
@@ -492,14 +504,222 @@ def save_config(cfg):
 # ==================== HARDWARE / TELEMETRY ====================
 
 def _run_cmd(cmd, timeout=1.2):
+    kwargs = {}
+    if sys.platform.startswith("win"):
+        kwargs["creationflags"] = 0x08000000  # CREATE_NO_WINDOW
     try:
-        res = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        res = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, **kwargs)
         return res.returncode, (res.stdout or "").strip(), (res.stderr or "").strip()
     except Exception:
         return -1, "", ""
 
 
+def get_platform_info():
+    plat = sys.platform
+    if plat.startswith("win"):
+        os_key, label = "windows", "Windows"
+    elif plat == "darwin":
+        os_key, label = "macos", "macOS"
+    else:
+        os_key, label = "linux", "Linux"
+    return {
+        "os": os_key,
+        "label": label,
+        "arch": platform.machine() or "unknown",
+        "release": platform.release() or "",
+    }
+
+
+def get_lan_ip():
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.settimeout(0.35)
+            s.connect(("8.8.8.8", 80))
+            ip = s.getsockname()[0]
+            if ip and not ip.startswith("127."):
+                return ip
+    except Exception:
+        pass
+    try:
+        ip = socket.gethostbyname(socket.gethostname())
+        if ip and not ip.startswith("127."):
+            return ip
+    except Exception:
+        pass
+    return "127.0.0.1"
+
+
+def get_network_info(port=None):
+    p = int(port or _SERVER_PORT or 3090)
+    lan_ip = get_lan_ip()
+    return {
+        "lan_ip": lan_ip,
+        "port": p,
+        "lan_url": f"http://{lan_ip}:{p}",
+        "local_url": f"http://127.0.0.1:{p}",
+    }
+
+
+def _powershell_run(script, timeout=1.5):
+    return _run_cmd(
+        ["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script],
+        timeout=timeout,
+    )
+
+
+def _detect_hardware_windows():
+    if shutil.which("nvidia-smi"):
+        rc, out, _ = _run_cmd(
+            ["nvidia-smi", "--query-gpu=name,memory.used,memory.total,utilization.gpu", "--format=csv,noheader,nounits"],
+            timeout=1.2,
+        )
+        if rc == 0 and out:
+            parts = [p.strip() for p in out.splitlines()[0].split(",")]
+            if len(parts) >= 3:
+                name = parts[0]
+                try:
+                    used_gb = round(float(parts[1]) / 1024.0, 1)
+                    total_gb = round(float(parts[2]) / 1024.0, 1)
+                    pct = round((used_gb / total_gb) * 100) if total_gb > 0 else None
+                    util = int(float(parts[3])) if len(parts) >= 4 and parts[3].replace(".", "", 1).isdigit() else None
+                except Exception:
+                    used_gb = total_gb = pct = util = None
+                label = f"{name} · {int(round(total_gb))} GB VRAM" if total_gb else name
+                return {
+                    "vendor": "nvidia",
+                    "name": name,
+                    "label": label,
+                    "vram_used_gb": used_gb,
+                    "vram_total_gb": total_gb,
+                    "vram_pct": pct,
+                    "gpu_util_pct": util,
+                }
+
+    rc, out, _ = _powershell_run(
+        "Get-CimInstance Win32_VideoController | Select-Object Name,AdapterRAM | ConvertTo-Json -Compress",
+        timeout=1.5,
+    )
+    if rc == 0 and out:
+        try:
+            raw = json.loads(out)
+            items = raw if isinstance(raw, list) else [raw]
+            best = None
+            for it in items:
+                if not isinstance(it, dict) or not it.get("Name"):
+                    continue
+                nm = str(it.get("Name")).strip()
+                if "basic display" in nm.lower() or "virtual" in nm.lower():
+                    continue
+                best = it
+                if any(k in nm.lower() for k in ("nvidia", "radeon", "arc", "rtx", "rx ")):
+                    break
+            if best:
+                name = str(best.get("Name")).strip()
+                ram_b = int(best.get("AdapterRAM") or 0)
+                total_gb = round(ram_b / (1024 ** 3), 1) if ram_b > 0 else None
+                low = name.lower()
+                vendor = "nvidia" if "nvidia" in low else ("amd" if ("amd" in low or "radeon" in low) else ("intel" if "intel" in low else "cpu"))
+                label = f"{name} · {int(round(total_gb))} GB VRAM" if total_gb else name
+                return {
+                    "vendor": vendor,
+                    "name": name,
+                    "label": label,
+                    "vram_used_gb": None,
+                    "vram_total_gb": total_gb,
+                    "vram_pct": None,
+                    "gpu_util_pct": None,
+                }
+        except Exception:
+            pass
+
+    cpu_name = platform.processor() or "Windows Workstation"
+    cpus = os.cpu_count() or 1
+    return {
+        "vendor": "cpu",
+        "name": cpu_name,
+        "label": f"{cpu_name} · {cpus} Threads",
+        "vram_used_gb": None,
+        "vram_total_gb": None,
+        "vram_pct": None,
+        "gpu_util_pct": None,
+    }
+
+
+def _detect_hardware_macos():
+    rc_cpu, brand, _ = _run_cmd(["sysctl", "-n", "machdep.cpu.brand_string"], timeout=1.0)
+    cpu_name = brand if (rc_cpu == 0 and brand) else (platform.processor() or "Apple Mac")
+
+    rc_mem, mem_out, _ = _run_cmd(["sysctl", "-n", "hw.memsize"], timeout=1.0)
+    total_mem_gb = None
+    try:
+        if rc_mem == 0 and mem_out.isdigit():
+            total_mem_gb = round(int(mem_out) / (1024 ** 3), 1)
+    except Exception:
+        pass
+
+    gpu_name = None
+    vram_gb = None
+    rc_sp, sp_out, _ = _run_cmd(["system_profiler", "SPDisplaysDataType", "-json"], timeout=1.5)
+    if rc_sp == 0 and sp_out:
+        try:
+            sp = json.loads(sp_out)
+            displays = sp.get("SPDisplaysDataType") or []
+            if displays and isinstance(displays[0], dict):
+                d0 = displays[0]
+                gpu_name = d0.get("sppci_model") or d0.get("_name")
+                vram_str = str(d0.get("spdisplays_vram") or d0.get("spdisplays_vram_shared") or "")
+                m = re.search(r"(\d+(?:\.\d+)?)\s*(GB|MB)", vram_str, re.I)
+                if m:
+                    val = float(m.group(1))
+                    vram_gb = round(val / 1024.0, 1) if m.group(2).upper() == "MB" else round(val, 1)
+        except Exception:
+            pass
+
+    low = ((gpu_name or "") + " " + cpu_name).lower()
+    if "apple" in low or re.search(r"\bm[1-5]\b", low):
+        name = gpu_name or cpu_name
+        unified_gb = vram_gb or total_mem_gb
+        label = f"{name} · {int(round(unified_gb))} GB Unified" if unified_gb else name
+        return {
+            "vendor": "apple",
+            "name": name,
+            "label": label,
+            "vram_used_gb": None,
+            "vram_total_gb": unified_gb,
+            "vram_pct": None,
+            "gpu_util_pct": None,
+        }
+
+    if gpu_name:
+        vendor = "amd" if ("amd" in low or "radeon" in low) else ("intel" if "intel" in low else "cpu")
+        label = f"{gpu_name} · {int(round(vram_gb))} GB VRAM" if vram_gb else gpu_name
+        return {
+            "vendor": vendor,
+            "name": gpu_name,
+            "label": label,
+            "vram_used_gb": None,
+            "vram_total_gb": vram_gb,
+            "vram_pct": None,
+            "gpu_util_pct": None,
+        }
+
+    cpus = os.cpu_count() or 1
+    return {
+        "vendor": "cpu",
+        "name": cpu_name,
+        "label": f"{cpu_name} · {cpus} Threads",
+        "vram_used_gb": None,
+        "vram_total_gb": None,
+        "vram_pct": None,
+        "gpu_util_pct": None,
+    }
+
+
 def detect_hardware():
+    if sys.platform.startswith("win"):
+        return _detect_hardware_windows()
+    if sys.platform == "darwin":
+        return _detect_hardware_macos()
     # 1. NVIDIA GPU
     if shutil.which("nvidia-smi"):
         rc, out, _ = _run_cmd(
@@ -648,7 +868,159 @@ def detect_hardware():
     }
 
 
+def _system_metrics_windows():
+    ram_used_gb = ram_total_gb = 0.0
+    ram_pct = 0
+    try:
+        class MEMORYSTATUSEX(ctypes.Structure):
+            _fields_ = [
+                ("dwLength", ctypes.c_ulong),
+                ("dwMemoryLoad", ctypes.c_ulong),
+                ("ullTotalPhys", ctypes.c_ulonglong),
+                ("ullAvailPhys", ctypes.c_ulonglong),
+                ("ullTotalPageFile", ctypes.c_ulonglong),
+                ("ullAvailPageFile", ctypes.c_ulonglong),
+                ("ullTotalVirtual", ctypes.c_ulonglong),
+                ("ullAvailVirtual", ctypes.c_ulonglong),
+                ("ullAvailExtendedVirtual", ctypes.c_ulonglong),
+            ]
+        ms = MEMORYSTATUSEX()
+        ms.dwLength = ctypes.sizeof(MEMORYSTATUSEX)
+        if hasattr(ctypes, "windll") and ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(ms)):
+            tot = ms.ullTotalPhys
+            avail = ms.ullAvailPhys
+            used = max(0, tot - avail)
+            ram_total_gb = round(tot / (1024 ** 3), 1)
+            ram_used_gb = round(used / (1024 ** 3), 1)
+            ram_pct = int(ms.dwMemoryLoad) if ms.dwMemoryLoad else (round((used / tot) * 100) if tot > 0 else 0)
+    except Exception:
+        pass
+
+    drive = os.path.splitdrive(os.getcwd())[0] or "C:"
+    disk_mount = drive + "\\"
+    disk_used_gb = disk_total_gb = 0.0
+    disk_pct = 0
+    try:
+        st = shutil.disk_usage(disk_mount)
+        disk_total_gb = round(st.total / (1024 ** 3), 1)
+        disk_used_gb = round(st.used / (1024 ** 3), 1)
+        disk_pct = round((st.used / st.total) * 100) if st.total > 0 else 0
+    except Exception:
+        pass
+
+    cpus = os.cpu_count() or 1
+    cpu_pct = 0
+    rc, out, _ = _powershell_run("(Get-CimInstance Win32_Processor | Measure-Object -Property LoadPercentage -Average).Average", timeout=1.3)
+    if rc == 0 and out:
+        try:
+            cpu_pct = max(0, min(100, int(round(float(out.replace(",", "."))))))
+        except Exception:
+            pass
+
+    uptime_s = 0
+    try:
+        if hasattr(ctypes, "windll"):
+            uptime_s = int(ctypes.windll.kernel32.GetTickCount64() // 1000)
+    except Exception:
+        pass
+
+    return {
+        "ram_used_gb": ram_used_gb,
+        "ram_total_gb": ram_total_gb,
+        "ram_pct": ram_pct,
+        "disk_mount": drive,
+        "disk_used_gb": disk_used_gb,
+        "disk_total_gb": disk_total_gb,
+        "disk_pct": disk_pct,
+        "data_disk_available": False,
+        "data_disk_mount": "",
+        "data_disk_used_gb": None,
+        "data_disk_total_gb": None,
+        "data_disk_pct": None,
+        "load_1m": 0.0,
+        "cpus": cpus,
+        "cpu_pct": cpu_pct,
+        "uptime_s": uptime_s,
+    }
+
+
+def _system_metrics_macos():
+    ram_used_gb = ram_total_gb = 0.0
+    ram_pct = 0
+    try:
+        rc_m, mem_out, _ = _run_cmd(["sysctl", "-n", "hw.memsize"], timeout=1.0)
+        tot_b = int(mem_out) if (rc_m == 0 and mem_out.isdigit()) else 0
+        rc_v, vm_out, _ = _run_cmd(["vm_stat"], timeout=1.0)
+        if tot_b > 0:
+            ram_total_gb = round(tot_b / (1024 ** 3), 1)
+        if tot_b > 0 and rc_v == 0 and vm_out:
+            pg = 4096
+            m_pg = re.search(r"page size of (\d+) bytes", vm_out)
+            if m_pg:
+                pg = int(m_pg.group(1))
+            def _pages(label):
+                m = re.search(rf"{re.escape(label)}:\s+(\d+)", vm_out)
+                return int(m.group(1)) if m else 0
+            used_pages = _pages("Pages active") + _pages("Pages wired down") + _pages("Pages occupied by compressor")
+            used_b = min(tot_b, used_pages * pg)
+            ram_used_gb = round(used_b / (1024 ** 3), 1)
+            ram_pct = round((used_b / tot_b) * 100)
+    except Exception:
+        pass
+
+    disk_used_gb = disk_total_gb = 0.0
+    disk_pct = 0
+    try:
+        st = shutil.disk_usage("/")
+        disk_total_gb = round(st.total / (1024 ** 3), 1)
+        disk_used_gb = round(st.used / (1024 ** 3), 1)
+        disk_pct = round((st.used / st.total) * 100) if st.total > 0 else 0
+    except Exception:
+        pass
+
+    cpus = os.cpu_count() or 1
+    load_1m = 0.0
+    cpu_pct = 0
+    try:
+        load_1m = round(os.getloadavg()[0], 2)
+        cpu_pct = min(100, round((load_1m / cpus) * 100))
+    except Exception:
+        pass
+
+    uptime_s = 0
+    try:
+        rc_b, boot_out, _ = _run_cmd(["sysctl", "-n", "kern.boottime"], timeout=1.0)
+        m_sec = re.search(r"sec\s*=\s*(\d+)", boot_out or "")
+        if rc_b == 0 and m_sec:
+            uptime_s = max(0, int(time.time()) - int(m_sec.group(1)))
+    except Exception:
+        pass
+
+    return {
+        "ram_used_gb": ram_used_gb,
+        "ram_total_gb": ram_total_gb,
+        "ram_pct": ram_pct,
+        "disk_mount": "/",
+        "disk_used_gb": disk_used_gb,
+        "disk_total_gb": disk_total_gb,
+        "disk_pct": disk_pct,
+        "data_disk_available": False,
+        "data_disk_mount": "",
+        "data_disk_used_gb": None,
+        "data_disk_total_gb": None,
+        "data_disk_pct": None,
+        "load_1m": load_1m,
+        "cpus": cpus,
+        "cpu_pct": cpu_pct,
+        "uptime_s": uptime_s,
+    }
+
+
 def system_metrics():
+    if sys.platform.startswith("win"):
+        return _system_metrics_windows()
+    if sys.platform == "darwin":
+        return _system_metrics_macos()
     ram_used_gb = 0.0
     ram_total_gb = 0.0
     ram_pct = 0
@@ -778,7 +1150,47 @@ def _sample_energy_watts(key, path):
     return None
 
 
+def _read_thermal_windows():
+    gpu_temp_c = None
+    gpu_power_w = None
+    if shutil.which("nvidia-smi"):
+        rc, out, _ = _run_cmd(
+            ["nvidia-smi", "--query-gpu=temperature.gpu,power.draw", "--format=csv,noheader,nounits"],
+            timeout=1.2,
+        )
+        if rc == 0 and out:
+            parts = [p.strip() for p in out.splitlines()[0].split(",")]
+            try:
+                if len(parts) >= 1 and parts[0].replace(".", "", 1).isdigit():
+                    gpu_temp_c = round(float(parts[0]), 1)
+                if len(parts) >= 2 and parts[1].replace(".", "", 1).isdigit():
+                    gpu_power_w = round(float(parts[1]), 1)
+            except Exception:
+                pass
+    return {
+        "cpu_temp_c": None,
+        "gpu_temp_c": gpu_temp_c,
+        "cpu_power_w": None,
+        "gpu_power_w": gpu_power_w,
+        "total_power_w": gpu_power_w,
+        "power_label": "GPU" if gpu_power_w is not None else None,
+        "fan_rpm": None,
+    }
+
+
 def read_thermal_and_power(hw_vendor=None):
+    if sys.platform.startswith("win"):
+        return _read_thermal_windows()
+    if sys.platform == "darwin":
+        return {
+            "cpu_temp_c": None,
+            "gpu_temp_c": None,
+            "cpu_power_w": None,
+            "gpu_power_w": None,
+            "total_power_w": None,
+            "power_label": None,
+            "fan_rpm": None,
+        }
     cpu_temp_c = None
     cpu_power_w = None
     gpu_temp_c = None
@@ -1118,8 +1530,39 @@ def http_probe(port, path="/", timeout=0.55, url_override=""):
         return False, None, "", ms
 
 
+def windows_service_state(name):
+    if not name or not sys.platform.startswith("win"):
+        return "unknown"
+    rc, out, _ = _run_cmd(["sc", "query", name], timeout=1.2)
+    if rc != 0 or not out:
+        return "unknown"
+    low = out.lower()
+    if "running" in low:
+        return "active"
+    if "stopped" in low or "paused" in low:
+        return "inactive"
+    return "unknown"
+
+
+def launchd_service_state(label):
+    if not label or sys.platform != "darwin" or not shutil.which("launchctl"):
+        return "unknown"
+    rc, out, _ = _run_cmd(["launchctl", "list", label], timeout=1.2)
+    if rc == 0 and out:
+        return "active" if ('"PID"' in out or re.search(r"^\d+\s+", out, re.M)) else "inactive"
+    return "unknown"
+
+
 def probe_service_state(svc):
-    kind = svc.get("kind", "url")
+    kind = svc.get("kind") or "url"
+    if kind == "windows_service" and svc.get("unit"):
+        st = windows_service_state(svc["unit"])
+        if st != "unknown":
+            return st
+    if kind == "launchd" and svc.get("unit"):
+        st = launchd_service_state(svc["unit"])
+        if st != "unknown":
+            return st
     if kind == "systemd" and svc.get("unit"):
         st = unit_state(svc["unit"])
         if st in ("active", "activating", "reloading"):
@@ -1461,10 +1904,8 @@ CFG = load_or_bootstrap_config()
 
 # ==================== PROFILES & STATUS ====================
 
-def _parse_mode_line(out):
-    """Parse 'MODE=<mode>' or the '=== GPU Modus: ... ===' headline of 'hub-gpu-mode status'.
-    The service list below it always contains 'comfyui', so the whole
-    output must never be searched for 'comfy'."""
+def _parse_gpu_mode_line(out):
+    """Parse 'MODE=<mode>' or a 'Modus: <mode>' headline from a GPU mode script."""
     lines = (out or "").splitlines()
     for line in lines:
         s = line.strip()
@@ -1520,12 +1961,21 @@ def detect_active_profile(cfg, states_by_id):
     if best_id:
         return best_id
 
-    # 2) Fallback: hub-gpu-mode status headline (only for profiles without known services)
-    if any("hub-gpu-mode" in (p.get("command") or "") for p in profiles) and os.path.isfile("/usr/local/bin/hub-gpu-mode"):
-        for cmd in (["sudo", "-n", "/usr/local/bin/hub-gpu-mode", "status"], ["/usr/local/bin/hub-gpu-mode", "status"]):
+    # 2) Fallback: generic GPU-mode script status headline (only for profiles without known services)
+    mode_script = None
+    for p in profiles:
+        tokens = shlex.split((p.get("command") or "").strip()) if (p.get("command") or "").strip() else []
+        for tok in tokens:
+            if tok.startswith("/") and os.path.isfile(tok):
+                mode_script = tok
+                break
+        if mode_script:
+            break
+    if mode_script:
+        for cmd in (["sudo", "-n", mode_script, "status"], [mode_script, "status"]):
             rc, out, _ = _run_cmd(cmd, timeout=1.5)
             if rc == 0 and out:
-                mode = _parse_mode_line(out)
+                mode = _parse_gpu_mode_line(out)
                 if not mode:
                     return None
                 for p in profiles:
@@ -1591,7 +2041,7 @@ def switch_profile(profile_id):
     return True, "", "; ".join(logs) or f"Profil '{target['name']}' aktiviert."
 
 
-def build_status():
+def build_status(port=None):
     with CFG_LOCK:
         cfg = json.loads(json.dumps(CFG))
 
@@ -1636,6 +2086,9 @@ def build_status():
 
     wh = cfg.get("webhook") or {}
     return {
+        "version": APP_VERSION,
+        "platform": get_platform_info(),
+        "network": get_network_info(port or _SERVER_PORT),
         "title": cfg.get("title") or "Kallubi AI Hub",
         "badge": cfg.get("badge") or "",
         "host": socket.gethostname(),
@@ -1667,6 +2120,7 @@ def build_status():
         },
         "system": {**system_metrics(), **read_thermal_and_power(hardware.get("vendor"))},
         "llm_activity": detect_llm_activity(cfg, states_by_id, hardware, active_model, active_profile),
+        "support": cfg.get("support") or {"enabled": False, "bsv_address": ""},
         "poll_interval_s": int(cfg.get("poll_interval_s", 10) or 10),
         "host_override": cfg.get("host_override") or "",
     }
@@ -1906,7 +2360,7 @@ class HubHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/status":
-            self._send_json(200, build_status())
+            self._send_json(200, build_status(port=self.server.server_port))
             return
 
         if path == "/api/config":
@@ -1923,6 +2377,9 @@ class HubHandler(BaseHTTPRequestHandler):
             self._send_json(200, discover_system())
             return
 
+        if path == "/api/network":
+            self._send_json(200, get_network_info(self.server.server_port))
+            return
         if path == "/api/diagnostics":
             self._send_json(200, build_diagnostics())
             return
@@ -2004,8 +2461,10 @@ class HubHandler(BaseHTTPRequestHandler):
 def main():
     port = int(os.environ.get("HUB_PORT", CFG.get("port", 3090)))
     bind = os.environ.get("HUB_BIND", CFG.get("bind", "0.0.0.0"))
+    global _SERVER_PORT
+    _SERVER_PORT = port
     srv = ThreadingHTTPServer((bind, port), HubHandler)
-    print(f"Kallubi AI Hub Open-Source v1.0 listening on http://{bind}:{port}", flush=True)
+    print(f"Kallubi AI Hub v{APP_VERSION} (Universal) listening on http://{bind}:{port}  |  LAN: {get_network_info(port)['lan_url']}", flush=True)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

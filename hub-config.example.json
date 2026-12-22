@@ -86,5 +86,9 @@
     "url": "",
     "env_file": "",
     "notify_command": ""
+  },
+  "support": {
+    "enabled": true,
+    "bsv_address": "1GfSE7sTKV5Z5h41fDkWTyVrKtwrzLrqsZ"
   }
 }

@@ -17,7 +17,34 @@
     server: '<svg class="ic" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="7" rx="2"/><rect x="2" y="14" width="20" height="7" rx="2"/><circle cx="6" cy="6.5" r="1"/><circle cx="6" cy="17.5" r="1"/></svg>',
     spark: '<svg class="ic" viewBox="0 0 24 24"><path d="m12 3 1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2Z"/></svg>',
     wrench: '<svg class="ic" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>',
+    activity: '<svg class="ic" viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>',
   };
+
+  function formatServiceKind(s) {
+    if (s.kind === 'systemd') {
+      return tr('kind_systemd', 'Systemdienst') + (s.unit ? ' · ' + s.unit : '');
+    }
+    if (s.kind === 'docker') {
+      return tr('kind_docker', 'Docker-Container') + (s.container ? ' · ' + s.container : '');
+    }
+    return tr('kind_webapp', 'Web-App') + (s.port ? ' · Port ' + s.port : '');
+  }
+
+  function formatServiceKindBadge(kind) {
+    if (kind === 'systemd') return tr('kind_systemd', 'Systemdienst');
+    if (kind === 'docker') return tr('kind_docker', 'Docker-Container');
+    return tr('kind_webapp', 'Web-App');
+  }
+
+  function localizeDesc(desc) {
+    const map = {
+      'Lokale LLM-Engine': 'desc_ollama',
+      'Lokaler KI-Chat & Dokumente': 'desc_openwebui',
+      'Lokale Bild- & Videogenerierung': 'desc_comfyui',
+      'Lokale Automationen & Flows': 'desc_n8n',
+    };
+    return map[desc] ? tr(map[desc], desc) : desc;
+  }
 
 
   const tr = (key, fallback) => (window.KallubiI18n ? window.KallubiI18n.t(key, fallback) : (fallback || key));
@@ -81,29 +108,26 @@
     const hasTemp = typeof tempC === 'number' && !Number.isNaN(tempC);
     const hasPower = typeof powerW === 'number' && !Number.isNaN(powerW);
 
-    if (vEl) vEl.textContent = hasTemp ? (tempC.toFixed(1).replace('.0', '') + ' °C') : '— °C';
+    card.classList.toggle('hidden', !hasTemp);
+    if (!hasTemp) return false;
 
-    if (hasTemp) {
-      if (tempC > 80) {
-        card.classList.add('thermal-hot');
-        if (bEl) bEl.textContent = tr('temp_hot', 'Hoch');
-      } else if (tempC >= 65) {
-        card.classList.add('thermal-warm');
-        if (bEl) bEl.textContent = tr('temp_warm', 'Erhöht');
-      } else {
-        card.classList.add('thermal-cool');
-        if (bEl) bEl.textContent = tr('temp_cool', 'Normal');
-      }
-      if (sEl) {
-        sEl.textContent = hasPower
-          ? (label + ' · ' + powerW.toFixed(1).replace('.0', '') + ' W')
-          : (label + ' · Live-Sensor aktiv');
-      }
+    if (vEl) vEl.textContent = tempC.toFixed(1).replace('.0', '') + ' °C';
+    if (tempC > 80) {
+      card.classList.add('thermal-hot');
+      if (bEl) bEl.textContent = tr('temp_hot', 'Hoch');
+    } else if (tempC >= 65) {
+      card.classList.add('thermal-warm');
+      if (bEl) bEl.textContent = tr('temp_warm', 'Erhöht');
     } else {
-      card.classList.add('thermal-na');
-      if (bEl) bEl.textContent = tr('temp_na', 'Kein Sensor');
-      if (sEl) sEl.textContent = tr('sensor_na', 'Sensor nicht verfügbar');
+      card.classList.add('thermal-cool');
+      if (bEl) bEl.textContent = tr('temp_cool', 'Normal');
     }
+    if (sEl) {
+      sEl.textContent = hasPower
+        ? (label + ' · ' + powerW.toFixed(1).replace('.0', '') + ' W')
+        : (label + ' · Live-Sensor');
+    }
+    return true;
   }
 
   function renderPowerCard(cpuW, gpuW) {
@@ -120,20 +144,20 @@
     if (gpuLegacy) gpuLegacy.textContent = hasGpu ? (gpuW.toFixed(1).replace('.0', '') + ' W') : '— W';
 
     card.classList.remove('thermal-power-ok', 'thermal-na');
-    if (hasCpu || hasGpu) {
-      const sum = (hasCpu ? cpuW : 0) + (hasGpu ? gpuW : 0);
-      card.classList.add('thermal-power-ok');
-      if (totalEl) totalEl.textContent = sum.toFixed(1).replace('.0', '') + ' W';
-      if (subEl) {
-        const cStr = hasCpu ? ('CPU ' + cpuW.toFixed(1).replace('.0', '') + ' W') : 'CPU —';
-        const gStr = hasGpu ? ('GPU ' + gpuW.toFixed(1).replace('.0', '') + ' W') : 'GPU —';
-        subEl.textContent = cStr + ' · ' + gStr;
-      }
-    } else {
-      card.classList.add('thermal-na');
-      if (totalEl) totalEl.textContent = '— W';
-      if (subEl) subEl.textContent = tr('power_na', 'Kein Watt-Sensor');
+    const hasAny = hasCpu || hasGpu;
+    card.classList.toggle('hidden', !hasAny);
+    if (!hasAny) return false;
+
+    const sum = (hasCpu ? cpuW : 0) + (hasGpu ? gpuW : 0);
+    card.classList.add('thermal-power-ok');
+    if (totalEl) totalEl.textContent = sum.toFixed(1).replace('.0', '') + ' W';
+    if (subEl) {
+      const parts = [];
+      if (hasCpu) parts.push('CPU ' + cpuW.toFixed(1).replace('.0', '') + ' W');
+      if (hasGpu) parts.push('GPU ' + gpuW.toFixed(1).replace('.0', '') + ' W');
+      subEl.textContent = parts.join(' · ');
     }
+    return true;
   }
 
   function renderActivityPill(data) {
@@ -295,7 +319,7 @@
     } else {
       whBtn.classList.add('hidden');
       if ($('panel-webhook').classList.contains('active')) switchTab('cockpit');
-      bentoRightTxt.textContent = 'Einstellungen';
+      bentoRightTxt.textContent = tr('btn_settings', 'Einstellungen');
       bentoRightBtn.querySelector('svg').innerHTML = '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>';
       bentoRightBtn.dataset.action = 'settings';
     }
@@ -306,12 +330,12 @@
     const activeProfile = (data.profiles || []).find((p) => p.id === data.active_profile_id);
     const spSub = $('sidebar-profile-line');
     if (data.total_count === 0) {
-      sp.className = 'sidebar-status gold';
-      spText.textContent = tr('status_online', 'Online');
-      if (spSub) spSub.textContent = tr('btn_scan', 'System scannen');
+      sp.className = 'sidebar-status';
+      spText.textContent = tr('status_online', 'Online') + ' · ' + tr('activity_idle', 'Bereit');
+      if (spSub) spSub.textContent = data.host || 'Lokal';
     } else if (data.active_count === 0) {
       sp.className = 'sidebar-status warn';
-      spText.textContent = '0 / ' + data.total_count + ' aktiv';
+      spText.textContent = '0 / ' + data.total_count + ' ' + tr('hero_busy', 'aktiv').toLowerCase();
       if (spSub) spSub.textContent = activeProfile ? activeProfile.name : (data.host || 'Lokal');
     } else {
       sp.className = 'sidebar-status';
@@ -376,19 +400,19 @@
       });
     } else {
       profilesBox.classList.add('hidden');
-      actionsBox.classList.remove('hidden');
+      actionsBox.classList.toggle('hidden', data.total_count === 0);
       if (data.total_count === 0) {
         hb.className = 'eyebrow-pill';
-        hb.textContent = 'ERSTEINRICHTUNG';
-        $('hero-title').textContent = 'Bereit für deine lokalen KI-Werkzeuge';
-        $('hero-sub').textContent = 'Starte die Auto-Erkennung, um Ollama, Open WebUI, ComfyUI, n8n & Co. automatisch einzubinden.';
+        hb.textContent = tr('hero_setup_badge', 'ERSTEINRICHTUNG');
+        $('hero-title').textContent = tr('hero_setup_title', 'Bereit für deine lokalen KI-Werkzeuge');
+        $('hero-sub').textContent = tr('hero_setup_sub', 'Starte die Auto-Erkennung, um Ollama, Open WebUI, ComfyUI, n8n & Co. automatisch einzubinden.');
       } else {
         hb.className = data.active_count > 0 ? 'mode-badge ok' : 'mode-badge warn';
-        hb.textContent = data.active_count + ' / ' + data.total_count + ' AKTIV';
+        hb.textContent = data.active_count + ' / ' + data.total_count + ' ' + tr('hero_busy', 'AKTIV');
         $('hero-title').textContent = data.active_model
-          ? 'Bereit · ' + data.active_model
-          : data.active_count + ' lokale' + (data.active_count === 1 ? 'r KI-Dienst' : ' KI-Dienste') + ' aktiv';
-        $('hero-sub').textContent = 'Alle erkannten Werkzeuge auf einen Blick – individuell anpassbar unter Einstellungen.';
+          ? tr('activity_idle', 'Bereit') + ' · ' + data.active_model
+          : tr('hero_title_default', 'Lokales KI-Cockpit');
+        $('hero-sub').textContent = tr('hero_sub_default', 'Alle lokalen Dienste, GPU-Modi und Hardware-Sensoren auf einen Blick.');
       }
     }
 
@@ -402,7 +426,7 @@
     qSec.classList.remove('hidden');
     const host = window.location.hostname || '127.0.0.1';
     const hasProxy = data.proxy_port_map && Object.keys(data.proxy_port_map).length > 0 && host !== '127.0.0.1' && host !== 'localhost';
-    $('access-hint').textContent = host + ' · ' + (hasProxy ? 'LAN-Proxy aktiv' : 'Direktzugriff');
+    $('access-hint').textContent = host + ' · ' + (hasProxy ? 'LAN-Proxy' : 'Local');
 
     const svcTiles = quickServices.map((s) => {
       const res = resolveServiceUrl(s, data.proxy_port_map);
@@ -416,7 +440,7 @@
         return '<button class="quick-tile" type="button" data-paused-svc="' + esc(s.id) + '" data-target-profile="' + esc(s.profile_id) + '" data-direct-href="' + esc(res.href || '') + '">'
           + '<div class="quick-tile-top"><div class="quick-icon">' + iconSvg + '</div>'
           + '<span class="state-pill inactive">' + esc(stLabel) + '</span></div>'
-          + '<div><h3 class="quick-name">' + esc(s.name) + '</h3><p class="quick-desc">' + esc(s.description || s.category) + '</p></div>'
+          + '<div><h3 class="quick-name">' + esc(s.name) + '</h3><p class="quick-desc">' + esc(localizeDesc(s.description || s.category)) + '</p></div>'
           + '<div class="quick-foot"><span>1-Klick Umschalten</span><span class="quick-arrow">Aktivieren →</span></div>'
           + '</button>';
       }
@@ -427,20 +451,46 @@
       return tagOpen
         + '<div class="quick-tile-top"><div class="quick-icon">' + iconSvg + '</div>'
         + '<span class="state-pill ' + pillClass + '">' + esc(stLabel) + '</span></div>'
-        + '<div><h3 class="quick-name">' + esc(s.name) + '</h3><p class="quick-desc">' + esc(s.description || s.category) + '</p></div>'
-        + '<div class="quick-foot"><span class="mono">' + esc(res.portLabel) + '</span><span class="quick-arrow">' + (res.href ? 'Öffnen →' : 'Diagnose →') + '</span></div>'
+        + '<div><h3 class="quick-name">' + esc(s.name) + '</h3><p class="quick-desc">' + esc(localizeDesc(s.description || s.category)) + '</p></div>'
+        + '<div class="quick-foot"><span class="mono">' + esc(res.portLabel) + '</span><span class="quick-arrow">' + (res.href ? (esc(tr('svc_open', 'Öffnen')) + ' →') : (esc(tr('btn_diagnose', 'Diagnose')) + ' →')) + '</span></div>'
         + tagClose;
     });
 
-    const diagTile = '<button class="quick-tile" type="button" data-open-diag="1">'
-      + '<div class="quick-tile-top"><div class="quick-icon">' + ICONS.voice + '</div>'
-      + '<span class="state-pill active">' + esc(tr('btn_diagnose', 'Diagnose')) + '</span></div>'
-      + '<div><h3 class="quick-name">' + esc(tr('quick_diag_name', 'Voice & System-Diagnose')) + '</h3>'
+    const starterTiles = (data.total_count === 0) ? [
+      {
+        name: 'Ollama',
+        href: 'https://ollama.com',
+        icon: ICONS.cpu,
+        desc: tr('starter_ollama_desc', 'Lokale Sprachmodelle mit einem Befehl starten (Port 11434)'),
+      },
+      {
+        name: 'LM Studio',
+        href: 'https://lmstudio.ai',
+        icon: ICONS.spark,
+        desc: tr('starter_lmstudio_desc', 'Einfache Desktop-App zum Laden & Testen lokaler KI-Modelle'),
+      },
+      {
+        name: 'Open WebUI',
+        href: 'https://docs.openwebui.com',
+        icon: ICONS.chat,
+        desc: tr('starter_openwebui_desc', 'Privates Chat-Fenster im Browser für deine lokalen Modelle'),
+      },
+    ].map((st) => '<a class="quick-tile starter-tile" href="' + st.href + '" target="_blank" rel="noopener">'
+      + '<div class="quick-tile-top"><div class="quick-icon">' + st.icon + '</div>'
+      + '<span class="state-pill inactive">' + esc(tr('starter_badge', 'Empfohlen')) + '</span></div>'
+      + '<div><h3 class="quick-name">' + esc(st.name) + '</h3><p class="quick-desc">' + esc(st.desc) + '</p></div>'
+      + '<div class="quick-foot"><span>' + esc(tr('starter_foot', 'Kostenlos & lokal')) + '</span><span class="quick-arrow">' + esc(tr('starter_link', 'Website →')) + '</span></div>'
+      + '</a>') : [];
+
+    const diagTile = '<button id="btn-open-diag" class="quick-tile" type="button" data-open-diag="1">'
+      + '<div class="quick-tile-top"><div class="quick-icon">' + ICONS.activity + '</div>'
+      + '<span class="state-pill active">' + esc(tr('diag_badge_live', 'Live')) + '</span></div>'
+      + '<div><h3 class="quick-name">' + esc(tr('quick_diag_name', 'System-Diagnose')) + '</h3>'
       + '<p class="quick-desc">' + esc(tr('quick_diag_desc', 'Ports, Dienste & Hardware-Sensoren prüfen')) + '</p></div>'
-      + '<div class="quick-foot"><span>Live-Prüfung</span><span class="quick-arrow">Starten →</span></div>'
+      + '<div class="quick-foot"><span>' + esc(tr('diag_foot', 'System-Check')) + '</span><span class="quick-arrow">' + esc(tr('svc_start', 'Starten')) + ' →</span></div>'
       + '</button>';
 
-    qGrid.innerHTML = svcTiles.join('') + diagTile;
+    qGrid.innerHTML = svcTiles.join('') + starterTiles.join('') + diagTile;
 
     qGrid.querySelectorAll('[data-paused-svc]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -465,15 +515,15 @@
     qGrid.querySelectorAll('[data-open-diag]').forEach((b) => b.addEventListener('click', openDiagnostics));
 
     // Services List
-    $('svc-count').textContent = data.active_count + ' / ' + data.total_count + ' aktiv';
+    $('svc-count').textContent = data.active_count + ' / ' + data.total_count + ' ' + tr('hero_busy', 'aktiv').toLowerCase();
     const listEl = $('services-list');
     if (!data.services || data.services.length === 0) {
       listEl.innerHTML = '<div class="empty-msg">Keine Dienste aktiviert. Nutze oben „System scannen“ oder füge in den Einstellungen einen Dienst hinzu.</div>';
     } else {
       listEl.innerHTML = data.services.map((s) => {
         const st = s.state || 'unknown';
-        const pillText = st === 'active' ? 'Aktiv' : (s.paused_by_profile ? 'Pausiert' : (st === 'inactive' ? 'Inaktiv' : (st === 'failed' ? 'Fehler' : 'Unbekannt')));
-        const subMeta = s.kind === 'systemd' && s.unit ? s.unit : (s.kind === 'docker' && s.container ? 'docker:' + s.container : s.kind);
+        const pillText = st === 'active' ? tr('svc_running', 'Aktiv') : (s.paused_by_profile ? tr('svc_paused', 'Pausiert') : (st === 'inactive' ? tr('svc_stopped', 'Inaktiv') : (st === 'failed' ? tr('toast_error', 'Fehler') : tr('svc_unknown', 'Unbekannt'))));
+        const subMeta = formatServiceKind(s);
         return '<div class="svc-row">'
           + '<div class="svc-left"><span class="dot ' + esc(st) + '"></span>'
           + '<div class="svc-names"><span class="svc-name">' + esc(s.name) + '</span>'
@@ -508,24 +558,34 @@
     $('pct-disk').textContent = (sys.disk_pct || 0) + '%';
     $('sub-disk').textContent = (sys.disk_used_gb || 0) + ' / ' + (sys.disk_total_gb || 0) + ' GB';
 
+    if ($('disk-mount-tag') && sys.disk_mount) {
+      $('disk-mount-tag').textContent = sys.disk_mount;
+    }
+    if ($('os-pill') && data.platform && data.platform.label) {
+      $('os-pill').textContent = data.platform.label + (data.version ? ' · v' + data.version : '');
+    }
+    const dataDiskCard = $('gauge-card-data-disk');
     if (sys.data_disk_available && sys.data_disk_total_gb != null) {
+      if (dataDiskCard) dataDiskCard.classList.remove('hidden');
       setBar('bar-data-disk', sys.data_disk_pct);
       $('pct-data-disk').textContent = (sys.data_disk_pct || 0) + '%';
       $('sub-data-disk').textContent = sys.data_disk_used_gb + ' / ' + sys.data_disk_total_gb + ' GB';
     } else {
-      setBar('bar-data-disk', 0);
-      $('pct-data-disk').textContent = '—';
-      $('sub-data-disk').textContent = tr('disk_not_mounted', 'Nicht eingebunden');
+      if (dataDiskCard) dataDiskCard.classList.add('hidden');
     }
 
     $('meta-left-label').textContent = activeProfile ? tr('profile_active', 'Aktives Profil') : tr('meta_hardware', 'Hardware');
     $('meta-left-val').textContent = activeProfile ? activeProfile.name : (hw.display_label || hw.name || '—');
     $('meta-host').textContent = data.host || '—';
 
-    // Thermal & Power Trio (real Linux sensors only, honest N/A fallback)
-    renderThermalCard('thermal-cpu-card', 'cpu-temp-val', 'cpu-temp-badge', 'cpu-thermal-sub', sys.cpu_temp_c, sys.cpu_power_w, 'CPU');
-    renderThermalCard('thermal-gpu-card', 'gpu-temp-val', 'gpu-temp-badge', 'gpu-thermal-sub', sys.gpu_temp_c, sys.gpu_power_w, 'GPU');
-    renderPowerCard(sys.cpu_power_w, sys.gpu_power_w);
+    // Thermal & Power Trio (auto-hide unavailable sensors, hide row if all 3 unavailable)
+    const hasCpuT = renderThermalCard('thermal-cpu-card', 'cpu-temp-val', 'cpu-temp-badge', 'cpu-thermal-sub', sys.cpu_temp_c, sys.cpu_power_w, 'CPU');
+    const hasGpuT = renderThermalCard('thermal-gpu-card', 'gpu-temp-val', 'gpu-temp-badge', 'gpu-thermal-sub', sys.gpu_temp_c, sys.gpu_power_w, 'GPU');
+    const hasPwr = renderPowerCard(sys.cpu_power_w, sys.gpu_power_w);
+    const thermalStrip = $('thermal-strip');
+    if (thermalStrip) {
+      thermalStrip.classList.toggle('hidden', !(hasCpuT || hasGpuT || hasPwr));
+    }
 
     // Live LLM Activity Pill
     renderActivityPill(data);
@@ -779,21 +839,21 @@
       return;
     }
     el.innerHTML = svcs.map((s, idx) => {
-      const meta = s.kind === 'systemd' ? ('systemd: ' + (s.unit || '—')) : (s.kind === 'docker' ? ('docker: ' + (s.container || '—')) : 'URL / Port');
+      const meta = formatServiceKind(s);
       return '<div class="set-item-row">'
         + '<div class="set-item-left">'
-        + '<label class="switch" title="Dienst aktivieren/deaktivieren"><input type="checkbox" data-svc-toggle="' + idx + '"' + (s.enabled ? ' checked' : '') + '><span class="slider"></span></label>'
+        + '<label class="switch" title="' + esc(tr('svc_toggle_title', 'Dienst aktivieren/deaktivieren')) + '"><input type="checkbox" data-svc-toggle="' + idx + '"' + (s.enabled ? ' checked' : '') + '><span class="slider"></span></label>'
         + '<div class="set-item-meta">'
-        + '<div class="set-item-title">' + esc(s.name)
-        + '<span class="tag-sm">' + esc(s.kind) + '</span>'
-        + (s.port ? '<span class="tag-sm muted">:' + esc(s.port) + '</span>' : '')
-        + (s.show_in_quick ? '<span class="tag-sm">Schnellstart</span>' : '')
+        + '<div class="set-item-title"><span>' + esc(s.name) + '</span> '
+        + '<span class="tag-sm">' + esc(formatServiceKindBadge(s.kind)) + '</span> '
+        + (s.port ? '<span class="tag-sm muted">Port ' + esc(s.port) + '</span> ' : '')
+        + (s.show_in_quick ? '<span class="tag-sm">' + esc(tr('quick_title', 'Schnellstart')) + '</span>' : '')
         + '</div>'
-        + '<div class="set-item-sub">' + esc(s.description || meta) + '</div>'
+        + '<div class="set-item-sub">' + esc(localizeDesc(s.description || meta)) + '</div>'
         + '</div></div>'
         + '<div class="set-item-actions">'
-        + '<button class="btn-mini" type="button" data-svc-edit="' + idx + '">Bearbeiten</button>'
-        + '<button class="btn-danger-mini" type="button" data-svc-del="' + idx + '">Entfernen</button>'
+        + '<button class="btn-mini" type="button" data-svc-edit="' + idx + '">' + esc(tr('btn_edit', 'Bearbeiten')) + '</button>'
+        + '<button class="btn-danger-mini" type="button" data-svc-del="' + idx + '">' + esc(tr('btn_remove', 'Entfernen')) + '</button>'
         + '</div></div>';
     }).join('');
 
@@ -871,7 +931,20 @@
     $('svc-f-health').value = s.health_path || '/';
     $('svc-f-quick').checked = !!s.show_in_quick;
     $('svc-f-llm').checked = !!s.is_llm;
+    const nameErr = $('svc-f-name-err');
+    if (nameErr) { nameErr.textContent = ''; nameErr.classList.add('hidden'); }
+    if ($('svc-f-name')) $('svc-f-name').classList.remove('input-error');
+    const adv = $('svc-advanced');
+    if (adv) adv.open = !isNew && (s.kind !== 'url' || !!s.url || !!s.is_llm);
     openModal('svc-modal');
+  }
+
+  if ($('svc-f-name')) {
+    $('svc-f-name').addEventListener('input', () => {
+      $('svc-f-name').classList.remove('input-error');
+      const err = $('svc-f-name-err');
+      if (err) { err.textContent = ''; err.classList.add('hidden'); }
+    });
   }
 
   $('svc-form').addEventListener('submit', (e) => {
@@ -879,8 +952,18 @@
     const idx = Number($('svc-edit-idx').value);
     const cat = $('svc-f-cat').value;
     const iconByCat = { chat: 'chat', llm: 'cpu', image: 'image', automation: 'flow', voice: 'voice', api: 'api', system: 'shield', other: 'server' };
-    const name = $('svc-f-name').value.trim();
-    if (!name) return;
+    const nameEl = $('svc-f-name');
+    const name = nameEl.value.trim();
+    if (!name) {
+      const err = $('svc-f-name-err');
+      if (err) {
+        err.textContent = tr('svc_name_required', 'Bitte gib einen Namen für den Dienst ein.');
+        err.classList.remove('hidden');
+      }
+      nameEl.classList.add('input-error');
+      nameEl.focus();
+      return;
+    }
     const prev = idx >= 0 ? draftConfig.services[idx] : {};
     const portRaw = $('svc-f-port').value.trim();
     const obj = {
@@ -1090,10 +1173,10 @@
 
   // ==================== GLOBAL BUTTONS ====================
   $('btn-refresh').addEventListener('click', () => fetchStatus(true));
-  $('btn-open-diag').addEventListener('click', openDiagnostics);
-  $('hero-btn-diag').addEventListener('click', openDiagnostics);
-  $('btn-retest-diag').addEventListener('click', openDiagnostics);
-  $('hero-btn-scan').addEventListener('click', runAutoDiscovery);
+  if ($('btn-open-diag')) $('btn-open-diag').addEventListener('click', openDiagnostics);
+  if ($('hero-btn-diag')) $('hero-btn-diag').addEventListener('click', openDiagnostics);
+  if ($('btn-retest-diag')) $('btn-retest-diag').addEventListener('click', openDiagnostics);
+  if ($('hero-btn-scan')) $('hero-btn-scan').addEventListener('click', runAutoDiscovery);
   $('btn-onboard-scan').addEventListener('click', runAutoDiscovery);
   $('btn-onboard-settings').addEventListener('click', () => switchTab('settings'));
   $('btn-wh-to-settings').addEventListener('click', () => switchTab('settings'));
@@ -1109,9 +1192,9 @@
     if (pid) await handleProfileSwitch(pid);
   });
 
-  // ==================== PWA & INIT (Cache Reset) ====================
+  // ==================== PWA & INIT (v5 Cache Reset) ====================
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('/sw.js?v=1.0.0').then((reg) => {
+    navigator.serviceWorker.register('/sw.js?v=5.0.0').then((reg) => {
       if (reg && reg.update) reg.update().catch(() => {});
     }).catch(() => {});
   }
@@ -1125,7 +1208,7 @@
   if ($('btn-theme-light')) $('btn-theme-light').addEventListener('click', () => applyTheme('light'));
 
 
-  // ==================== THEME, LANGUAGE & SETTINGS EVENTS ====================
+  // ==================== V4 THEME, LANGUAGE & SETTINGS EVENTS ====================
   if ($('btn-theme')) {
     $('btn-theme').addEventListener('click', () => applyTheme(getTheme() === 'dark' ? 'light' : 'dark'));
   }
@@ -1142,6 +1225,7 @@
 
   window.addEventListener('kallubi:langchange', () => {
     if (lastStatus) renderStatus(lastStatus);
+    if (draftConfig) renderSettingsServices();
   });
 
   if ($('set-poll-interval')) {
@@ -1159,6 +1243,57 @@
       markDirty();
     });
   }
+
+
+  // ==================== HANDY & TABLET (QR) MODAL ====================
+  function openQrModal() {
+    setDrawerOpen(false);
+    const net = (lastStatus && lastStatus.network) ? lastStatus.network : null;
+    const override = (lastStatus && lastStatus.host_override) ? lastStatus.host_override.trim() : '';
+    const port = (net && net.port) ? net.port : (window.location.port || '3090');
+    let targetUrl = (net && net.lan_url) ? net.lan_url : window.location.origin;
+    if (override) {
+      targetUrl = override.startsWith('http') ? override : ('http://' + override + ':' + port);
+    }
+    if ($('qr-url-code')) $('qr-url-code').textContent = targetUrl;
+    if ($('qr-svg-box') && window.KallubiQR) {
+      $('qr-svg-box').innerHTML = window.KallubiQR.renderSvg(targetUrl, { fg: '#111114', bg: '#FFFFFF', quiet: 3 });
+    }
+    openModal('qr-modal');
+  }
+  if ($('btn-open-qr')) $('btn-open-qr').addEventListener('click', openQrModal);
+  if ($('btn-copy-qr-url')) {
+    $('btn-copy-qr-url').addEventListener('click', async () => {
+      const txt = $('qr-url-code') ? $('qr-url-code').textContent : '';
+      if (!txt) return;
+      try {
+        await navigator.clipboard.writeText(txt);
+        showToast('URL kopiert', 'ok');
+      } catch (e) {
+        showToast(txt, 'ok');
+      }
+    });
+  }
+
+
+  // ==================== KALLUBI SUPPORT (PAY BUTTON) MODAL ====================
+  let payAmt = '0.01';
+  function payAddress() { const s = lastStatus && lastStatus.support; return (s && s.enabled && s.bsv_address) ? s.bsv_address : ''; }
+  function renderPay() {
+    const addr = payAddress();
+    const uri = 'bitcoin:' + addr + (payAmt ? '?amount=' + payAmt : '');
+    if ($('pay-addr-code')) $('pay-addr-code').textContent = addr || '—';
+    if ($('pay-qr-box') && window.KallubiQR && addr) $('pay-qr-box').innerHTML = window.KallubiQR.renderSvg(uri, { fg: '#111114', bg: '#FFFFFF', quiet: 3 });
+    document.querySelectorAll('.pay-amt').forEach((b) => b.classList.toggle('active', (b.dataset.amt || '') === payAmt));
+  }
+  document.querySelectorAll('.pay-amt').forEach((b) => b.addEventListener('click', () => { payAmt = b.dataset.amt || ''; renderPay(); }));
+  if ($('btn-open-support')) $('btn-open-support').addEventListener('click', () => { setDrawerOpen(false); renderPay(); openModal('pay-modal'); });
+  if ($('btn-copy-pay-addr')) $('btn-copy-pay-addr').addEventListener('click', async () => {
+    const a = payAddress(); if (!a) return;
+    try { await navigator.clipboard.writeText(a); showToast('Adresse kopiert', 'ok'); } catch (e) { showToast(a, 'ok'); }
+  });
+  function syncSupportBtn() { if ($('btn-open-support')) $('btn-open-support').classList.toggle('hidden', !payAddress()); }
+  setInterval(syncSupportBtn, 1500);
 
   // Apply persisted theme & language immediately
   applyTheme(getTheme());

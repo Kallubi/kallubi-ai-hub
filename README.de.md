@@ -1,38 +1,28 @@
-# Kallubi AI Hub
+# Kallubi AI Hub v1.0.0 (Universal)
 
-**v1.0.0** · Apache-2.0
+Ein schnelles, abhängigkeitsfreies lokales KI-Kontrollzentrum für **Linux, Windows und macOS** — inklusive **Handy- & Tablet-PWA** per lokalem QR-Code.
 
-Ein schlankes Local-First-Cockpit für selbst gehostete KI-Werkzeuge. Es läuft als einzelne Serverdatei (`hub_server.py`) auf der Python-3-Standardbibliothek, pip-Pakete braucht man also keine.
+- **100 % lokal & privat:** Keine Cloud, kein Konto, keine externen CDNs, keine Datenübertragung nach außen.
+- **Keine Abhängigkeiten:** Läuft mit reinem Python 3.9+ (nur Standardbibliothek). Kein `pip install`, kein Node.js, kein Build-Schritt.
+- **Automatische Erkennung:** Erkennt NVIDIA, AMD, Intel Arc und Apple Silicon (M1–M4 Unified Memory) sowie Ollama, LM Studio, MLX Server, llama.cpp, vLLM, Open WebUI, ComfyUI, n8n und Docker-Container.
+- **Handy & Tablet (PWA):** Im Hub auf **Handy & Tablet (QR)** klicken, im gleichen WLAN scannen und im Browser *„Zum Startbildschirm hinzufügen“* antippen.
+- **Open Source:** Veröffentlicht unter der **Apache-2.0-Lizenz**.
 
-## Funktionen
+## 1-Klick-Schnellstart
 
-- **Flaggschiff-Sidebar-Design** mit zwei Themes: **Obsidian Dunkel** und **Alabaster Hell**. Das Layout passt sich an Desktop, Tablet und Smartphone an.
-- **10 Oberflächensprachen:** Deutsch, Englisch, Spanisch, Französisch, Italienisch, Portugiesisch, Niederländisch, Polnisch, Türkisch und Japanisch.
-- **Hardware-Telemetrie:** RAM, CPU- und GPU-Last, GPU-VRAM, **CPU- und GPU-Temperatur** sowie **Leistungsaufnahme in Watt**, soweit das System sie bereitstellt.
-- **Datenpartition-Telemetrie:** belegter und freier Speicher auf der Systemplatte und auf weiteren Datenpartitionen.
-- **Automatische Erkennung** lokaler Ports, `systemd`-Dienste und Docker-Container. Angezeigt wird nur, was wirklich installiert ist.
-- **Dienst-Starter:** Schnellstart-Kacheln, Live-Status sowie Start und Stopp per Klick.
-- **GPU-Modus-Umschalter:** frei konfigurierbare Arbeitsprofile, zum Beispiel Chat oder Bildgenerierung. Der Umschalter lässt sich ausblenden.
-- **Einstellungen im Browser:** Dienste ein- und ausblenden, umbenennen und hinzufügen (`url`, `systemd`, `docker`), Proxy-Ports zuordnen und einen optionalen Webhook einrichten.
-- **Diagnose** mit verständlichen Lösungstipps.
-- **Als PWA installierbar** auf Windows, macOS, Linux, Android und Tablets.
+1. **Python 3.9+** bereithalten (unter Linux/macOS meist vorinstalliert, unter Windows über python.org).
+2. Passendes Startskript ausführen:
+   - **Windows:** Doppelklick auf `start-windows.bat`
+   - **macOS:** Doppelklick auf `start-macos.command`
+   - **Linux:** `./start-linux.sh` im Terminal ausführen
+3. Der Browser öffnet automatisch `http://127.0.0.1:3090`.
 
-## Schnellstart
-
-Voraussetzung: **Python 3.9+**
+## Eigener Port / Bind-Adresse
 
 ```bash
-git clone https://github.com/Kallubi/kallubi-ai-hub.git
-cd kallubi-ai-hub
-python3 hub_server.py
+HUB_PORT=3090 HUB_BIND=0.0.0.0 python3 hub_server.py
 ```
-
-Danach `http://localhost:3090` im Browser öffnen. Beim ersten Start legt der Hub aus den erkannten Diensten eine lokale `hub-config.json` an. Diese Datei steht in `.gitignore`, eine Vorlage liegt als `hub-config.example.json` bei.
-
-## Sicherheit
-
-Der Hub hat keinen eingebauten Login. Betreibe ihn im LAN oder hinter einem Reverse Proxy mit Zugriffsschutz. Webhook-Tokens zeigt das Frontend nie an, du kannst sie stattdessen über `HUB_WEBHOOK_TOKEN` hinterlegen. Siehe [SECURITY.md](SECURITY.md).
 
 ## Lizenz
 
-Apache License 2.0. Siehe [LICENSE](LICENSE).
+Apache License 2.0 — siehe [LICENSE](LICENSE).
