@@ -432,6 +432,60 @@ class TestIntelXeVramDetection(unittest.TestCase):
         self.assertEqual(hw["vram_total_gb"], 24.0)
         self.assertIn("24 GB VRAM", hw["label"])
 
+    KARL_B60_RESOURCE = (
+        "0x0000002600000000 0x0000002600ffffff 0x000000000014220c\n"
+        "0x0000000000000000 0x0000000000000000 0x0000000000000000\n"
+        "0x0000001000000000 0x00000017ffffffff 0x000000000014220c\n"
+        "0x0000000000000000 0x0000000000000000 0x0000000000000000\n"
+        "0x0000000000000000 0x0000000000000000 0x0000000000000000\n"
+        "0x0000000000000000 0x0000000000000000 0x0000000000000000\n"
+        "0x00000000fc600000 0x00000000fc7fffff 0x0000000000046200\n"
+        "0x0000002601000000 0x0000002607ffffff 0x000000000014220c\n"
+        "0x0000000000000000 0x0000000000000000 0x0000000000000000\n"
+        "0x0000001800000000 0x00000025ffffffff 0x000000000014220c\n"
+        "0x0000000000000000 0x0000000000000000 0x0000000000000000\n"
+        "0x0000000000000000 0x0000000000000000 0x0000000000000000\n"
+        "0x0000000000000000 0x0000000000000000 0x0000000000000000\n"
+    )
+
+    def test_karl_b60_sriov_resource_reports_24gb_never_56gb(self):
+        # Karl's live Arc Pro B60: BAR2 = 32 GiB, SR-IOV VF BAR (line 10) = 56 GiB.
+        root = self._root()
+        dev = self._card(root, resource=self.KARL_B60_RESOURCE, files={"device": "0xe211"})
+        self.assertEqual(
+            hub_server._pci_largest_prefetchable_bar_bytes(os.path.join(dev, "resource")),
+            32 * self.GIB,
+        )
+        info = hub_server.read_intel_vram_sysfs(root)
+        self.assertIsNotNone(info)
+        self.assertEqual(info["source"], "pci_bar")
+        self.assertEqual(round(info["total_bytes"] / self.GIB, 1), 24.0)
+        self.assertNotEqual(round(info["total_bytes"] / self.GIB, 1), 56.0)
+
+    def test_karl_b60_name_fallback_when_pci_id_unknown(self):
+        root = self._root()
+        self._card(root, resource=self.KARL_B60_RESOURCE, files={"device": "0xeeee"})
+        info = hub_server.read_intel_vram_sysfs(root)
+        self.assertEqual(round(info["total_bytes"] / self.GIB, 1), 32.0)
+        fixed = hub_server.correct_intel_bar_vram_by_name(
+            info, "Intel Corporation Battlemage G21 [Arc Pro B60]"
+        )
+        self.assertEqual(round(fixed["total_bytes"] / self.GIB, 1), 24.0)
+        # Exact sysfs values must not be overridden by the name fallback.
+        exact = {"total_bytes": 32 * self.GIB, "used_bytes": None, "source": "tile/vram/total_bytes", "card": "card0"}
+        self.assertEqual(
+            hub_server.correct_intel_bar_vram_by_name(exact, "Arc Pro B60")["total_bytes"],
+            32 * self.GIB,
+        )
+
+    def test_other_non_power_of_two_arc_gpus_from_bar(self):
+        for dev_id, bar_gb, phys_gb in (("0xe20b", 16, 12), ("0xe20c", 16, 10), ("0x56a5", 8, 6)):
+            root = self._root()
+            self._card(root, resource=self._bar_resource(bar_gb), files={"device": dev_id})
+            info = hub_server.read_intel_vram_sysfs(root)
+            self.assertEqual(round(info["total_bytes"] / self.GIB, 1), float(phys_gb), dev_id)
+
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

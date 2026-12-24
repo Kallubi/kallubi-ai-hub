@@ -170,7 +170,7 @@ class TestUniversalAdapters(unittest.TestCase):
                             self.assertEqual(r.status, 200)
                             body = r.read().decode("utf-8", errors="replace")
                             if asset == "/sw.js":
-                                self.assertIn("kallubi-hub-v110", body)
+                                self.assertIn("kallubi-hub-v120r2", body)
                 finally:
                     srv.shutdown()
                     srv.server_close()

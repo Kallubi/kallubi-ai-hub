@@ -54,7 +54,7 @@ ALLOWED_KINDS = ("url", "systemd", "docker", "windows_service", "launchd")
 ALLOWED_CATEGORIES = ("chat", "llm", "image", "automation", "voice", "api", "system", "other")
 ALLOWED_ICONS = ("chat", "cpu", "image", "flow", "voice", "api", "shield", "server", "spark", "wrench")
 
-SW_JS = """const CACHE = 'kallubi-hub-v120';
+SW_JS = """const CACHE = 'kallubi-hub-v120r2';
 const PRECACHE = ['/static/k-logo.png', '/static/qr.js', '/icon-192.png', '/icon-512.png', '/icon.svg'];
 
 self.addEventListener('install', (e) => {
@@ -911,11 +911,18 @@ def _read_sysfs_int(path):
 
 
 def _pci_largest_prefetchable_bar_bytes(resource_path):
-    """Largest prefetchable PCI memory BAR from a sysfs 'resource' file (bytes)."""
+    """Largest prefetchable PCI memory BAR from a sysfs 'resource' file (bytes).
+
+    Only the first 6 lines (standard PCI BAR0-BAR5) are considered. Line 7 is the
+    expansion ROM BAR and lines 8+ are SR-IOV VF BARs, which can be larger than the
+    physical BARs (e.g. a 56 GiB VF BAR on Intel Arc Pro B60) and must be ignored.
+    """
     best = 0
     try:
         with open(resource_path, encoding="utf-8", errors="replace") as f:
-            for line in f:
+            for idx, line in enumerate(f):
+                if idx >= 6:
+                    break
                 parts = line.split()
                 if len(parts) < 3:
                     continue
@@ -932,6 +939,58 @@ def _pci_largest_prefetchable_bar_bytes(resource_path):
     except Exception:
         return 0
     return best
+
+
+# Intel discrete GPUs whose physical VRAM is not a power of two. PCIe Resizable BARs
+# are always power-of-two apertures, so the BAR is larger than the real VRAM
+# (e.g. Arc Pro B60: 24 GiB VRAM behind a 32 GiB BAR2). Keyed by PCI device ID.
+_INTEL_ARC_PHYSICAL_VRAM_GIB = {
+    0xE211: 24,  # Arc Pro B60 (Battlemage G21)
+    0xE20B: 12,  # Arc B580 (16 GiB BAR)
+    0xE20C: 10,  # Arc B570 (16 GiB BAR)
+    0x56A5: 6,   # Arc A380 (8 GiB BAR)
+}
+
+# Name-based fallback for the same GPUs (covers alternate PCI IDs).
+_INTEL_ARC_NAME_VRAM_GIB = (
+    ("arc pro b60", 32, 24),
+    ("arc b580", 16, 12),
+    ("arc b570", 16, 10),
+    ("arc a380", 8, 6),
+)
+
+
+def _intel_physical_vram_from_bar(dev_dir, bar_bytes):
+    """Map a power-of-two BAR size to the physical VRAM of known Intel Arc GPUs (bytes)."""
+    dev_id = _read_sysfs_int(os.path.join(dev_dir, "device"))
+    gib = 1024 ** 3
+    phys = _INTEL_ARC_PHYSICAL_VRAM_GIB.get(dev_id) if dev_id is not None else None
+    if phys and phys * gib < bar_bytes:
+        return phys * gib
+    return bar_bytes
+
+
+def correct_intel_bar_vram_by_name(intel_vram, gpu_name):
+    """Fallback correction when the PCI device ID is unknown: use the GPU name.
+
+    Only applies to BAR-derived sizes (pci_bar / lspci_bar), never to exact sysfs values.
+    """
+    if not intel_vram or not gpu_name:
+        return intel_vram
+    if intel_vram.get("source") not in ("pci_bar", "lspci_bar"):
+        return intel_vram
+    gib = 1024 ** 3
+    try:
+        bar_gib = int(round(intel_vram["total_bytes"] / gib))
+    except Exception:
+        return intel_vram
+    low = str(gpu_name).lower()
+    for needle, expect_bar, phys in _INTEL_ARC_NAME_VRAM_GIB:
+        if needle in low and bar_gib == expect_bar:
+            out = dict(intel_vram)
+            out["total_bytes"] = phys * gib
+            return out
+    return intel_vram
 
 
 def _lspci_prefetchable_bar_bytes(dev_dir):
@@ -1047,6 +1106,9 @@ def read_intel_vram_sysfs(drm_root="/sys/class/drm"):
             if 2 * gib <= bar <= 256 * gib:
                 # Round to the nearest GiB (BARs are powers of two).
                 total, source = int(round(bar / gib)) * gib, src
+                # Resizable BARs are power-of-two; map known non-power-of-two Arc GPUs
+                # back to their physical VRAM via the PCI device ID.
+                total = _intel_physical_vram_from_bar(dev, total)
         if total and total > 0:
             return {"total_bytes": int(total), "used_bytes": used, "source": source, "card": card}
     return None
@@ -1142,6 +1204,10 @@ def detect_hardware():
         intel_vram = read_intel_vram_sysfs()
     except Exception:
         intel_vram = None
+    try:
+        intel_vram = correct_intel_bar_vram_by_name(intel_vram, intel_name)
+    except Exception:
+        pass
     if not intel_name and intel_vram:
         intel_name = "Intel GPU"
     if intel_name:

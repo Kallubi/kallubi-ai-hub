@@ -1,5 +1,5 @@
 /* Kallubi AI Hub v1.1.0 Universal Service Worker */
-const CACHE = 'kallubi-hub-v110';
+const CACHE = 'kallubi-hub-v120r2';
 const PRECACHE = ['/static/k-logo.png', '/static/qr.js', '/icon-192.png', '/icon-512.png', '/icon.svg'];
 
 self.addEventListener('install', (e) => {

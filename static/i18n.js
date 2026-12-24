@@ -2001,6 +2001,10 @@
 
   const V5_EXTRA = {
     de: {
+      quick_one_click_switch: "1-Klick Umschalten",
+      quick_activate: "Aktivieren",
+      svc_active: "Aktiv",
+      svc_found: "Gefunden",
       theme_obsidian: "Obsidian Dunkel",
       theme_alabaster: "Alabaster Hell",
       theme_obsidian_short: "Obsidian",
@@ -2315,6 +2319,10 @@
       logs_hub_audit: "Hub-Audit-Log",
     },
     en: {
+      quick_one_click_switch: "1-click switch",
+      quick_activate: "Activate",
+      svc_active: "Active",
+      svc_found: "Found",
       theme_obsidian: "Obsidian Dark",
       theme_alabaster: "Alabaster Light",
       theme_obsidian_short: "Obsidian",

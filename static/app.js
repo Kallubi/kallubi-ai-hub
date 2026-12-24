@@ -468,7 +468,7 @@
       const isOnline = s.state === 'active';
       const isPaused = !!s.paused_by_profile;
       const pillClass = isOnline ? 'active' : (isPaused ? 'inactive' : 'failed');
-      const stLabel = isOnline ? 'Online' : (isPaused ? 'Pausiert' : 'Offline');
+      const stLabel = isOnline ? 'Online' : (isPaused ? tr('svc_paused', 'Pausiert') : 'Offline');
       const iconSvg = ICONS[s.icon] || ICONS.server;
 
       if (isPaused && s.profile_id) {
@@ -476,7 +476,7 @@
           + '<div class="quick-tile-top"><div class="quick-icon">' + iconSvg + '</div>'
           + '<span class="state-pill inactive">' + esc(stLabel) + '</span></div>'
           + '<div><h3 class="quick-name">' + esc(s.name) + '</h3><p class="quick-desc">' + esc(localizeDesc(s.description || s.category)) + '</p></div>'
-          + '<div class="quick-foot"><span>1-Klick Umschalten</span><span class="quick-arrow">Aktivieren →</span></div>'
+          + '<div class="quick-foot"><span>' + esc(tr('quick_one_click_switch', '1-Klick Umschalten')) + '</span><span class="quick-arrow">' + esc(tr('quick_activate', 'Aktivieren')) + ' →</span></div>'
           + '</button>';
       }
       const tagOpen = res.href
@@ -1111,7 +1111,7 @@
           '<label class="discover-row">'
           + '<span class="check-inline"><input type="checkbox" data-disc-idx="' + idx + '" checked>'
           + '<strong>' + esc(s.name) + '</strong> <span class="tag-sm muted">' + esc(s.detected_via || s.kind) + '</span></span>'
-          + '<span class="state-pill ' + esc(s.state || 'unknown') + '">' + (s.state === 'active' ? 'Aktiv' : 'Gefunden') + '</span>'
+          + '<span class="state-pill ' + esc(s.state || 'unknown') + '">' + (s.state === 'active' ? tr('svc_active', 'Aktiv') : tr('svc_found', 'Gefunden')) + '</span>'
           + '</label>'
         ).join('');
       }
