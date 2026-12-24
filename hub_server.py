@@ -1,18 +1,29 @@
 #!/usr/bin/env python3
-"""Kallubi AI Hub v1.0.0 (Universal) - Local AI Cockpit for Linux, Windows & macOS (stdlib-only).
+"""Kallubi AI Hub v1.2.0 (Universal) - Secure Local AI Cockpit for Linux, Windows & macOS (stdlib-only).
 
 Zero external dependencies (Python 3.9+ stdlib only).
 Configuration is stored locally in hub-config.json (ignored by git).
-On first launch without hub-config.json, the hub runs automatic discovery
-for hardware/GPU, local AI services (ports, systemd, Docker), and profiles.
+Authentication hash is stored in hub-auth.json (chmod 600, PBKDF2-HMAC-SHA256).
 """
+from collections import deque
 from concurrent.futures import ThreadPoolExecutor
+import ipaddress
+from http.cookies import SimpleCookie
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
+import argparse
+import datetime
+import getpass
 import glob
+import hashlib
+import hmac
+import http.client
 import json
+import mimetypes
 import os
 import platform
 import re
+import secrets
+import select
 import shlex
 import shutil
 import socket
@@ -22,22 +33,28 @@ import sys
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 STATIC = os.path.join(BASE, "static")
 CONFIG_PATH = os.environ.get("HUB_CONFIG_PATH") or os.path.join(BASE, "hub-config.json")
+AUTH_PATH = os.environ.get("HUB_AUTH_PATH") or os.path.join(os.path.dirname(os.path.abspath(CONFIG_PATH)), "hub-auth.json")
+AUDIT_LOG_PATH = os.environ.get("HUB_AUDIT_LOG_PATH") or os.path.join(os.path.dirname(os.path.abspath(CONFIG_PATH)), "hub-audit.log")
 EXAMPLE_CONFIG_PATH = os.path.join(BASE, "hub-config.example.json")
 
 CFG_LOCK = threading.RLock()
-APP_VERSION = "1.0.0"
+AUTH_LOCK = threading.RLock()
+AUDIT_LOCK = threading.RLock()
+APP_VERSION = "1.2.0"
 DEFAULT_SUPPORT_BSV_ADDRESS = "1GfSE7sTKV5Z5h41fDkWTyVrKtwrzLrqsZ"
 _SERVER_PORT = 3090
+_SERVER_BIND = "127.0.0.1"
 ALLOWED_KINDS = ("url", "systemd", "docker", "windows_service", "launchd")
 ALLOWED_CATEGORIES = ("chat", "llm", "image", "automation", "voice", "api", "system", "other")
 ALLOWED_ICONS = ("chat", "cpu", "image", "flow", "voice", "api", "shield", "server", "spark", "wrench")
 
-SW_JS = """const CACHE = 'kallubi-hub-v1';
+SW_JS = """const CACHE = 'kallubi-hub-v120';
 const PRECACHE = ['/static/k-logo.png', '/static/qr.js', '/icon-192.png', '/icon-512.png', '/icon.svg'];
 
 self.addEventListener('install', (e) => {
@@ -76,6 +93,7 @@ STATIC_FILES = {
     "/static/flagship-v5.css": ("flagship-v5.css", "text/css; charset=utf-8"),
     "/static/app.css": ("flagship-v5.css", "text/css; charset=utf-8"),
             "/static/v4-theme.css": ("v4-theme.css", "text/css; charset=utf-8"),
+    "/static/theme-init.js": ("theme-init.js", "application/javascript; charset=utf-8"),
     "/static/i18n.js": ("i18n.js", "application/javascript; charset=utf-8"),
     "/static/qr.js": ("qr.js", "application/javascript; charset=utf-8"),
             "/static/app.js": ("app.js", "application/javascript; charset=utf-8"),
@@ -236,7 +254,7 @@ KNOWN_TOOLS = [
         "description": "Lokale Bild- & Videogenerierung",
         "category": "image",
         "ports": [8188],
-        "units": ["comfyui", "b60-comfyui"],
+        "units": ["comfyui"],
         "docker_hints": ["comfyui"],
         "health_path": "/",
         "icon": "image",
@@ -264,7 +282,7 @@ KNOWN_TOOLS = [
         "description": "Lokale Automationen & Flows",
         "category": "automation",
         "ports": [5678],
-        "units": ["n8n", "b60-n8n"],
+        "units": ["n8n"],
         "docker_hints": ["n8n"],
         "health_path": "/",
         "icon": "flow",
@@ -292,7 +310,7 @@ KNOWN_TOOLS = [
         "description": "Lokale Sprachausgabe / Spracherkennung",
         "category": "voice",
         "ports": [8002, 8880],
-        "units": ["b60-voice", "whisper", "kokoro", "piper"],
+        "units": ["whisper", "kokoro", "piper"],
         "docker_hints": ["whisper", "kokoro", "openedai-speech", "piper"],
         "health_path": "/",
         "icon": "voice",
@@ -306,7 +324,7 @@ KNOWN_TOOLS = [
         "description": "Geschuetzter lokaler API-Endpunkt",
         "category": "api",
         "ports": [8001],
-        "units": ["b60-api-proxy"],
+        "units": ["api-proxy"],
         "docker_hints": [],
         "health_path": "/v1/models",
         "icon": "api",
@@ -320,7 +338,7 @@ KNOWN_TOOLS = [
         "description": "Automatischer Dienst-Waechter",
         "category": "system",
         "ports": [],
-        "units": ["b60-watchdog.timer"],
+        "units": ["watchdog.timer"],
         "docker_hints": [],
         "health_path": "",
         "icon": "shield",
@@ -336,6 +354,27 @@ def slugify(text, fallback="item"):
     return s[:40] or fallback
 
 
+FORBIDDEN_ROOT_PATHS = frozenset({
+    "/", "/etc", "/root", "/proc", "/sys", "/dev", "/boot", "/var/run", "/run",
+})
+
+
+def _is_forbidden_root(abs_path):
+    norm = os.path.normpath(abs_path)
+    if norm in FORBIDDEN_ROOT_PATHS:
+        return True
+    if re.fullmatch(r"[A-Za-z]:\\?", norm):
+        return True
+    home_ssh = os.path.normpath(os.path.join(os.path.expanduser("~"), ".ssh"))
+    if norm == home_ssh or norm.startswith(home_ssh + os.sep):
+        return True
+    parts = [p.lower() for p in norm.replace("\\", "/").split("/") if p]
+    if any(p in (".ssh", ".gnupg", ".aws") for p in parts):
+        return True
+    return False
+
+
+
 def default_empty_config():
     return {
         "version": 1,
@@ -343,7 +382,7 @@ def default_empty_config():
         "badge": "",
         "hardware_label": "auto",
         "port": 3090,
-        "bind": "0.0.0.0",
+        "bind": "127.0.0.1",
         "show_mode_switcher": False,
         "poll_interval_s": 10,
         "host_override": "",
@@ -358,6 +397,32 @@ def default_empty_config():
             "url": "",
             "env_file": "",
             "notify_command": "",
+        },
+        "security": {
+            "allowed_dirs": [],
+            "allowed_log_units": [],
+            "terminal_enabled": False,
+            "terminal_idle_timeout_s": 900,
+            "session_ttl_s": 86400,
+            "allow_writes": False,
+            "writable_dirs": [],
+            "max_upload_mb": 25,
+        },
+        "models": {
+            "model_dirs": [],
+        },
+        "alerts": {
+            "enabled": True,
+            "gpu_temp_c": 82,
+            "disk_percent": 85,
+            "webhook_url": "",
+            "cooldown_s": 300,
+        },
+        "schedule": {
+            "enabled": False,
+            "quiet_start": "23:00",
+            "quiet_end": "07:00",
+            "services": [],
         },
     }
 
@@ -376,7 +441,7 @@ def sanitize_config(raw):
         out["port"] = p if 1 <= p <= 65535 else 3090
     except Exception:
         out["port"] = 3090
-    out["bind"] = str(raw.get("bind") or "0.0.0.0").strip()[:64] or "0.0.0.0"
+    out["bind"] = str(raw.get("bind") or "127.0.0.1").strip()[:64] or "127.0.0.1"
     out["show_mode_switcher"] = bool(raw.get("show_mode_switcher", False))
     try:
         pi = int(raw.get("poll_interval_s", 10) or 10)
@@ -485,6 +550,123 @@ def sanitize_config(raw):
     if not re.fullmatch(r"1[1-9A-HJ-NP-Za-km-z]{25,34}", addr):
         addr = ""
     out["support"] = {"enabled": bool(sup_in.get("enabled", True)) and bool(addr), "bsv_address": addr}
+
+    sec_in = raw.get("security") if isinstance(raw.get("security"), dict) else {}
+    raw_dirs = sec_in.get("allowed_dirs") if isinstance(sec_in.get("allowed_dirs"), list) else []
+    clean_dirs = []
+    seen_dirs = set()
+    for d in raw_dirs[:30]:
+        ds = str(d or "").strip()
+        if not ds or "\x00" in ds:
+            continue
+        expanded = os.path.abspath(os.path.expanduser(ds))
+        if _is_forbidden_root(expanded):
+            continue
+        if expanded not in seen_dirs:
+            seen_dirs.add(expanded)
+            clean_dirs.append(expanded)
+    raw_units = sec_in.get("allowed_log_units") if isinstance(sec_in.get("allowed_log_units"), list) else []
+    clean_units = []
+    for u in raw_units[:30]:
+        us = str(u or "").strip()
+        if re.fullmatch(r"[A-Za-z0-9_.@-]{1,80}", us) and us not in clean_units:
+            clean_units.append(us)
+    try:
+        idle_s = int(sec_in.get("terminal_idle_timeout_s", 900) or 900)
+    except Exception:
+        idle_s = 900
+    try:
+        ttl_s = int(sec_in.get("session_ttl_s", 86400) or 86400)
+    except Exception:
+        ttl_s = 86400
+    raw_wdirs = sec_in.get("writable_dirs") if isinstance(sec_in.get("writable_dirs"), list) else []
+    clean_wdirs = []
+    seen_wdirs = set()
+    for d in raw_wdirs[:20]:
+        ds = str(d or "").strip()
+        if not ds or "\x00" in ds:
+            continue
+        expanded = os.path.abspath(os.path.expanduser(ds))
+        if _is_forbidden_root(expanded):
+            continue
+        if expanded not in seen_wdirs:
+            seen_wdirs.add(expanded)
+            clean_wdirs.append(expanded)
+    try:
+        max_up_mb = int(sec_in.get("max_upload_mb", 25) or 25)
+    except Exception:
+        max_up_mb = 25
+    out["security"] = {
+        "allowed_dirs": clean_dirs,
+        "allowed_log_units": clean_units,
+        "terminal_enabled": bool(sec_in.get("terminal_enabled", False)),
+        "terminal_idle_timeout_s": max(60, min(7200, idle_s)),
+        "session_ttl_s": max(300, min(604800, ttl_s)),
+        "allow_writes": bool(sec_in.get("allow_writes", False)),
+        "writable_dirs": clean_wdirs,
+        "max_upload_mb": max(1, min(100, max_up_mb)),
+    }
+
+    mod_in = raw.get("models") if isinstance(raw.get("models"), dict) else {}
+    raw_mdirs = mod_in.get("model_dirs") if isinstance(mod_in.get("model_dirs"), list) else []
+    clean_mdirs = []
+    seen_mdirs = set()
+    for d in raw_mdirs[:20]:
+        ds = str(d or "").strip()
+        if not ds or "\x00" in ds:
+            continue
+        expanded = os.path.abspath(os.path.expanduser(ds))
+        if _is_forbidden_root(expanded):
+            continue
+        if expanded not in seen_mdirs:
+            seen_mdirs.add(expanded)
+            clean_mdirs.append(expanded)
+    out["models"] = {"model_dirs": clean_mdirs}
+
+    al_in = raw.get("alerts") if isinstance(raw.get("alerts"), dict) else {}
+    try:
+        al_gpu = int(al_in.get("gpu_temp_c", 82) or 82)
+    except Exception:
+        al_gpu = 82
+    try:
+        al_disk = int(al_in.get("disk_percent", 85) or 85)
+    except Exception:
+        al_disk = 85
+    try:
+        al_cd = int(al_in.get("cooldown_s", 300) or 300)
+    except Exception:
+        al_cd = 300
+    al_url = str(al_in.get("webhook_url") or "").strip()[:300]
+    if al_url and not (al_url.startswith("http://") or al_url.startswith("https://")):
+        al_url = ""
+    out["alerts"] = {
+        "enabled": bool(al_in.get("enabled", True)),
+        "gpu_temp_c": max(40, min(115, al_gpu)),
+        "disk_percent": max(50, min(99, al_disk)),
+        "webhook_url": al_url,
+        "cooldown_s": max(60, min(3600, al_cd)),
+    }
+
+    sch_in = raw.get("schedule") if isinstance(raw.get("schedule"), dict) else {}
+    q_start = str(sch_in.get("quiet_start") or "23:00").strip()
+    q_end = str(sch_in.get("quiet_end") or "07:00").strip()
+    if not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", q_start):
+        q_start = "23:00"
+    if not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", q_end):
+        q_end = "07:00"
+    valid_svc_ids = {s["id"] for s in out["services"] if s.get("kind") in ("systemd", "docker")}
+    raw_sch_svcs = sch_in.get("services") if isinstance(sch_in.get("services"), list) else []
+    clean_sch_svcs = []
+    for sid in raw_sch_svcs[:30]:
+        ss = slugify(sid, "")
+        if ss and ss in valid_svc_ids and ss not in clean_sch_svcs:
+            clean_sch_svcs.append(ss)
+    out["schedule"] = {
+        "enabled": bool(sch_in.get("enabled", False)),
+        "quiet_start": q_start,
+        "quiet_end": q_end,
+        "services": clean_sch_svcs,
+    }
     return out
 
 
@@ -715,6 +897,161 @@ def _detect_hardware_macos():
     }
 
 
+
+def _read_sysfs_int(path):
+    """Read an integer from a sysfs file (decimal or 0x-hex). Returns None on any error."""
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            raw = f.read().strip()
+        if not raw:
+            return None
+        return int(raw, 16) if raw.lower().startswith("0x") else int(raw)
+    except Exception:
+        return None
+
+
+def _pci_largest_prefetchable_bar_bytes(resource_path):
+    """Largest prefetchable PCI memory BAR from a sysfs 'resource' file (bytes)."""
+    best = 0
+    try:
+        with open(resource_path, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                parts = line.split()
+                if len(parts) < 3:
+                    continue
+                try:
+                    start, end, flags = int(parts[0], 16), int(parts[1], 16), int(parts[2], 16)
+                except ValueError:
+                    continue
+                if end <= start or start == 0:
+                    continue
+                is_mem = bool(flags & 0x200)          # IORESOURCE_MEM
+                is_prefetch = bool(flags & 0x2000)    # IORESOURCE_PREFETCH
+                if is_mem and is_prefetch:
+                    best = max(best, end - start + 1)
+    except Exception:
+        return 0
+    return best
+
+
+def _lspci_prefetchable_bar_bytes(dev_dir):
+    """Fallback: parse 'Memory at ... [size=24G]' prefetchable lines from lspci -v -s <slot>."""
+    if not shutil.which("lspci"):
+        return 0
+    try:
+        slot = os.path.basename(os.path.realpath(dev_dir))
+    except Exception:
+        return 0
+    if not re.match(r"^[0-9a-fA-F]{4}:[0-9a-fA-F]{2}:[0-9a-fA-F]{2}\.[0-9a-fA-F]$", slot):
+        return 0
+    rc, out, _ = _run_cmd(["lspci", "-v", "-s", slot], timeout=1.5)
+    if rc != 0 or not out:
+        return 0
+    best = 0
+    for line in out.splitlines():
+        low = line.lower()
+        if "memory at" not in low or "prefetchable" not in low or "non-prefetchable" in low:
+            continue
+        m = re.search(r"\[size=(\d+(?:\.\d+)?)\s*([kmgt])\]", low)
+        if not m:
+            continue
+        mult = {"k": 1024, "m": 1024 ** 2, "g": 1024 ** 3, "t": 1024 ** 4}[m.group(2)]
+        best = max(best, int(float(m.group(1)) * mult))
+    return best
+
+
+def read_intel_vram_sysfs(drm_root="/sys/class/drm"):
+    """Detect dedicated VRAM of Intel discrete GPUs (Arc A/B-series, incl. xe / i915 drivers).
+
+    Checks, per DRM card owned by PCI vendor 0x8086 (Intel):
+      device/mem_info_vram_total (+ mem_info_vram_used)      - i915 discrete
+      device/tileN/vramM/total_bytes (+ used_bytes)          - xe discrete
+      device/tileN/physical_vram_size_bytes                  - xe discrete
+      device/tileN/memory_size
+      device/lmem_total_bytes
+      device/resource: largest prefetchable memory BAR       - xe before vram sysfs (needs ReBAR)
+      lspci -v prefetchable memory size                      - last resort
+    Returns dict(total_bytes, used_bytes, source, card) or None.
+    """
+    try:
+        cards = sorted(c for c in os.listdir(drm_root) if re.match(r"^card\d+$", c))
+    except Exception:
+        return None
+    gib = 1024 ** 3
+    for card in cards:
+        dev = os.path.join(drm_root, card, "device")
+        vendor = None
+        try:
+            with open(os.path.join(dev, "vendor"), encoding="utf-8") as f:
+                vendor = f.read().strip().lower()
+        except Exception:
+            vendor = None
+        if vendor is not None and vendor != "0x8086":
+            continue
+        total = None
+        used = None
+        source = None
+        t = _read_sysfs_int(os.path.join(dev, "mem_info_vram_total"))
+        if t and t > 0:
+            total, source = t, "mem_info_vram_total"
+            u = _read_sysfs_int(os.path.join(dev, "mem_info_vram_used"))
+            if u is not None and u >= 0:
+                used = u
+        tiles = []
+        try:
+            tiles = sorted(d for d in os.listdir(dev) if re.match(r"^tile\d+$", d))
+        except Exception:
+            tiles = []
+        if not total:
+            s_total, s_used, found_used = 0, 0, False
+            for tile in tiles:
+                tdir = os.path.join(dev, tile)
+                try:
+                    vrams = sorted(d for d in os.listdir(tdir) if re.match(r"^vram\d+$", d))
+                except Exception:
+                    vrams = []
+                for vr in vrams:
+                    tb = _read_sysfs_int(os.path.join(tdir, vr, "total_bytes"))
+                    if tb and tb > 0:
+                        s_total += tb
+                        ub = _read_sysfs_int(os.path.join(tdir, vr, "used_bytes"))
+                        if ub is not None and ub >= 0:
+                            s_used += ub
+                            found_used = True
+            if s_total > 0:
+                total, source = s_total, "tile/vram/total_bytes"
+                used = s_used if found_used else None
+        if not total:
+            for fname in ("physical_vram_size_bytes", "memory_size"):
+                s_total = 0
+                for tile in tiles:
+                    tb = _read_sysfs_int(os.path.join(dev, tile, fname))
+                    if tb and tb > 0:
+                        s_total += tb
+                if s_total > 0:
+                    total, source = s_total, "tile/" + fname
+                    break
+        if not total:
+            t = _read_sysfs_int(os.path.join(dev, "lmem_total_bytes"))
+            if t and t > 0:
+                total, source = t, "lmem_total_bytes"
+        if not total and vendor == "0x8086":
+            # Discrete Intel GPUs expose their full VRAM through a large prefetchable BAR
+            # when Resizable BAR is enabled. Integrated GPUs only have small BARs (<= 1 GiB),
+            # so require at least 2 GiB and a sane upper bound.
+            bar = _pci_largest_prefetchable_bar_bytes(os.path.join(dev, "resource"))
+            src = "pci_bar"
+            if bar < 2 * gib:
+                bar = _lspci_prefetchable_bar_bytes(dev)
+                src = "lspci_bar"
+            if 2 * gib <= bar <= 256 * gib:
+                # Round to the nearest GiB (BARs are powers of two).
+                total, source = int(round(bar / gib)) * gib, src
+        if total and total > 0:
+            return {"total_bytes": int(total), "used_bytes": used, "source": source, "card": card}
+    return None
+
+
 def detect_hardware():
     if sys.platform.startswith("win"):
         return _detect_hardware_windows()
@@ -800,24 +1137,21 @@ def detect_hardware():
                         m = re.search(r":\s*(Intel.+?)(?:\s*\(rev|\s*$)", line)
                         intel_name = m.group(1).strip() if m else "Intel Arc GPU"
                         break
+    intel_vram = None
+    try:
+        intel_vram = read_intel_vram_sysfs()
+    except Exception:
+        intel_vram = None
+    if not intel_name and intel_vram:
+        intel_name = "Intel GPU"
     if intel_name:
-        try:
-            for card in sorted(os.listdir("/sys/class/drm")):
-                if not re.match(r"^card\d+$", card):
-                    continue
-                tot_p = f"/sys/class/drm/{card}/device/mem_info_vram_total"
-                use_p = f"/sys/class/drm/{card}/device/mem_info_vram_used"
-                if os.path.exists(tot_p):
-                    tot_b = int(open(tot_p).read().strip())
-                    if tot_b > 0:
-                        vram_total_gb = round(tot_b / (1024 ** 3), 1)
-                        if os.path.exists(use_p):
-                            use_b = int(open(use_p).read().strip())
-                            vram_used_gb = round(use_b / (1024 ** 3), 1)
-                            vram_pct = round((use_b / tot_b) * 100)
-                        break
-        except Exception:
-            pass
+        if intel_vram:
+            tot_b = intel_vram["total_bytes"]
+            vram_total_gb = round(tot_b / (1024 ** 3), 1)
+            use_b = intel_vram.get("used_bytes")
+            if use_b is not None and tot_b > 0:
+                vram_used_gb = round(use_b / (1024 ** 3), 1)
+                vram_pct = round((use_b / tot_b) * 100)
         label = f"{intel_name} · {int(round(vram_total_gb))} GB VRAM" if vram_total_gb else intel_name
         return {
             "vendor": "intel",
@@ -860,7 +1194,9 @@ def detect_hardware():
     return {
         "vendor": "cpu",
         "name": short_cpu,
-        "label": f"CPU-Modus · {cores} Kerne",
+        "label": f"CPU Mode · {cores} Cores",
+        "cpu_cores": cores,
+        "is_cpu_mode": True,
         "vram_used_gb": None,
         "vram_total_gb": None,
         "vram_pct": None,
@@ -1065,11 +1401,12 @@ def system_metrics():
     uptime_s = 0
     try:
         if os.path.exists("/proc/uptime"):
-            uptime_s = int(float(open("/proc/uptime").read().split()[0]))
+            with open("/proc/uptime", "r", encoding="utf-8") as _uf:
+                uptime_s = int(float(_uf.read().split()[0]))
     except Exception:
         pass
 
-    data_disk_mount = "/var/models2"
+    data_disk_mount = "/data"
     data_disk_available = False
     data_disk_used_gb = None
     data_disk_total_gb = None
@@ -1281,7 +1618,7 @@ def read_thermal_and_power(hw_vendor=None):
                 except Exception:
                     pass
 
-    # Intel Arc Pro B60 / AMD / DRM sysfs hwmon
+    # Intel Arc / AMD / DRM sysfs hwmon
     if gpu_temp_c is None or gpu_power_w is None:
         for hdir in sorted(glob.glob("/sys/class/drm/card*/device/hwmon/hwmon*")):
             try:
@@ -1306,7 +1643,7 @@ def read_thermal_and_power(hw_vendor=None):
             except Exception:
                 pass
 
-    # Intel xpu-smi fallback for Arc Pro B60
+    # Intel xpu-smi fallback for Arc GPUs
     if (gpu_temp_c is None or gpu_power_w is None) and hw_vendor == "intel" and shutil.which("xpu-smi"):
         rc, out, _ = _run_cmd(["xpu-smi", "stats", "-d", "0", "-j"], timeout=1.5)
         if rc == 0 and out:
@@ -2119,6 +2456,7 @@ def build_status(port=None):
             "mode": wh.get("mode") or "http",
         },
         "system": {**system_metrics(), **read_thermal_and_power(hardware.get("vendor"))},
+        "alerts": evaluate_alerts(dispatch_webhook=False),
         "llm_activity": detect_llm_activity(cfg, states_by_id, hardware, active_model, active_profile),
         "support": cfg.get("support") or {"enabled": False, "bsv_address": ""},
         "poll_interval_s": int(cfg.get("poll_interval_s", 10) or 10),
@@ -2200,7 +2538,7 @@ def build_diagnostics():
         })
     if hardware.get("vendor") == "cpu":
         tips.append({
-            "title": "CPU-Modus erkannt",
+            "title": "CPU Mode detected",
             "text": "Es wurde keine dedizierte GPU ueber nvidia-smi, rocm-smi oder Intel-Treiber erkannt. Kleinere quantisierte Modelle (3B–8B) laufen trotzdem fluessig auf der CPU.",
         })
 
@@ -2279,22 +2617,1574 @@ def send_webhook_message(title, message, event="manual"):
         return False, 502, f"Verbindungsfehler: {e}"
 
 
+
+# ==================== v1.1.0 SECURITY, AUTH, AUDIT, FILES, LOGS, ACTIONS, TERMINAL ====================
+
+PBKDF2_ITERATIONS = 260_000
+SESSION_COOKIE_NAME = "kallubi_hub_session"
+LOGIN_WINDOW_S = 900      # 15 minutes
+LOGIN_MAX_FAILURES = 5    # 5 failed logins -> HTTP 429
+FILE_PREVIEW_MAX_BYTES = 256 * 1024
+FILE_DOWNLOAD_MAX_BYTES = 20 * 1024 * 1024
+
+SESSIONS = {}         # token -> {"csrf": str, "created_at": float, "expires_at": float, "ip": str}
+LOGIN_FAILURES = {}   # ip -> [timestamps]
+
+DENYLIST_EXACT_NAMES = frozenset({
+    ".git", ".ssh", ".gnupg", ".aws", ".kube", ".env",
+    "auth.json", "hub-auth.json", "hub_auth.json", "hub-audit.log",
+    "id_rsa", "id_ed25519", "id_ecdsa", "id_dsa",
+    "authorized_keys", "known_hosts", "shadow", "passwd", "master.key",
+})
+DENYLIST_PREFIXES = (".env.", "id_rsa", "id_ed25519", "id_ecdsa", "secrets", "secret_")
+DENYLIST_SUFFIXES = (".key", ".pem", ".p12", ".pfx", ".kdbx", ".jks", ".keystore", ".ovpn")
+DENYLIST_SUBSTRINGS = ("password", "passwd", "secret", "token", "credential", "private_key", "privkey")
+
+
+def _is_loopback_bind(bind_addr):
+    b = str(bind_addr or "").strip().lower()
+    return b in ("127.0.0.1", "localhost", "::1")
+
+
+def _write_private_file(file_path, content_str):
+    parent = os.path.dirname(os.path.abspath(file_path))
+    if parent:
+        os.makedirs(parent, exist_ok=True)
+    tmp_path = f"{file_path}.tmp.{os.getpid()}.{secrets.token_hex(4)}"
+    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC
+    fd = os.open(tmp_path, flags, 0o600)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(content_str)
+    except Exception:
+        try:
+            os.unlink(tmp_path)
+        except Exception:
+            pass
+        raise
+    try:
+        os.chmod(tmp_path, 0o600)
+    except Exception:
+        pass
+    os.replace(tmp_path, file_path)
+    try:
+        os.chmod(file_path, 0o600)
+    except Exception:
+        pass
+
+
+def audit_log(ip, action, target, result, detail=""):
+    entry = {
+        "ts": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "ip": str(ip or "unknown")[:64],
+        "action": str(action or "")[:64],
+        "target": str(target or "")[:160],
+        "result": str(result or "")[:32],
+        "detail": str(detail or "")[:240],
+    }
+    line = json.dumps(entry, ensure_ascii=False) + "\n"
+    with AUDIT_LOCK:
+        try:
+            parent = os.path.dirname(os.path.abspath(AUDIT_LOG_PATH))
+            if parent:
+                os.makedirs(parent, exist_ok=True)
+            fd = os.open(AUDIT_LOG_PATH, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+            with os.fdopen(fd, "a", encoding="utf-8") as f:
+                f.write(line)
+            try:
+                os.chmod(AUDIT_LOG_PATH, 0o600)
+            except Exception:
+                pass
+        except Exception:
+            pass
+
+
+def read_audit_log(limit=100):
+    limit = max(1, min(500, int(limit or 100)))
+    entries = []
+    with AUDIT_LOCK:
+        if not os.path.isfile(AUDIT_LOG_PATH):
+            return entries
+        try:
+            with open(AUDIT_LOG_PATH, "r", encoding="utf-8", errors="replace") as f:
+                lines = f.readlines()[-limit:]
+            for ln in lines:
+                ln = ln.strip()
+                if not ln:
+                    continue
+                try:
+                    entries.append(json.loads(ln))
+                except Exception:
+                    entries.append({"ts": "", "ip": "", "action": "raw", "target": "", "result": "", "detail": ln[:240]})
+        except Exception:
+            pass
+    return entries
+
+
+# ---------- Authentication ----------
+
+def _load_auth_record():
+    with AUTH_LOCK:
+        if not os.path.isfile(AUTH_PATH):
+            return None
+        try:
+            with open(AUTH_PATH, "r", encoding="utf-8") as f:
+                rec = json.load(f)
+            if isinstance(rec, dict) and rec.get("salt") and rec.get("hash"):
+                return rec
+        except Exception:
+            pass
+        return None
+
+
+def auth_is_configured():
+    return _load_auth_record() is not None
+
+
+def set_hub_password(password):
+    pw = str(password or "")
+    if len(pw) < 8:
+        raise ValueError("Password must be at least 8 characters long.")
+    if len(pw) > 256:
+        raise ValueError("Password is too long.")
+    salt = secrets.token_bytes(16)
+    dk = hashlib.pbkdf2_hmac("sha256", pw.encode("utf-8"), salt, PBKDF2_ITERATIONS)
+    rec = {
+        "version": 1,
+        "algorithm": "pbkdf2_hmac_sha256",
+        "iterations": PBKDF2_ITERATIONS,
+        "salt": salt.hex(),
+        "hash": dk.hex(),
+        "updated_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    }
+    with AUTH_LOCK:
+        _write_private_file(AUTH_PATH, json.dumps(rec, indent=2) + "\n")
+
+
+def verify_hub_password(password):
+    rec = _load_auth_record()
+    if not rec:
+        return False
+    try:
+        salt = bytes.fromhex(rec["salt"])
+        expected = bytes.fromhex(rec["hash"])
+        iters = int(rec.get("iterations", PBKDF2_ITERATIONS))
+        actual = hashlib.pbkdf2_hmac("sha256", str(password or "").encode("utf-8"), salt, iters)
+        return hmac.compare_digest(actual, expected)
+    except Exception:
+        return False
+
+
+def _prune_login_failures(ip, now):
+    arr = [t for t in LOGIN_FAILURES.get(ip, []) if now - t < LOGIN_WINDOW_S]
+    if arr:
+        LOGIN_FAILURES[ip] = arr
+    else:
+        LOGIN_FAILURES.pop(ip, None)
+    return arr
+
+
+def check_login_rate_limit(ip):
+    now = time.time()
+    with AUTH_LOCK:
+        arr = _prune_login_failures(ip, now)
+        if len(arr) >= LOGIN_MAX_FAILURES:
+            oldest = arr[0]
+            retry_after = max(1, int(LOGIN_WINDOW_S - (now - oldest)))
+            return False, retry_after
+        return True, 0
+
+
+def record_login_failure(ip):
+    now = time.time()
+    with AUTH_LOCK:
+        arr = _prune_login_failures(ip, now)
+        arr.append(now)
+        LOGIN_FAILURES[ip] = arr
+
+
+def clear_login_failures(ip):
+    with AUTH_LOCK:
+        LOGIN_FAILURES.pop(ip, None)
+
+
+def create_session(ip):
+    with CFG_LOCK:
+        ttl = int((CFG.get("security") or {}).get("session_ttl_s", 86400) or 86400)
+    token = secrets.token_urlsafe(32)
+    csrf = secrets.token_urlsafe(32)
+    now = time.time()
+    with AUTH_LOCK:
+        if len(SESSIONS) > 100:
+            expired = [k for k, v in SESSIONS.items() if v["expires_at"] <= now]
+            for k in expired:
+                SESSIONS.pop(k, None)
+        SESSIONS[token] = {
+            "csrf": csrf,
+            "created_at": now,
+            "expires_at": now + ttl,
+            "ip": str(ip or ""),
+        }
+    return token, csrf, ttl
+
+
+def get_session(token):
+    if not token:
+        return None
+    now = time.time()
+    with AUTH_LOCK:
+        sess = SESSIONS.get(token)
+        if not sess:
+            return None
+        if sess["expires_at"] <= now:
+            SESSIONS.pop(token, None)
+            return None
+        return dict(sess)
+
+
+def delete_session(token):
+    if not token:
+        return
+    with AUTH_LOCK:
+        SESSIONS.pop(token, None)
+
+
+# ---------- Read-Only File Viewer (Stage 2) ----------
+
+def _is_sensitive_component(name):
+    low = str(name or "").strip().lower()
+    if not low:
+        return False
+    if low in DENYLIST_EXACT_NAMES:
+        return True
+    if any(low.startswith(p) for p in DENYLIST_PREFIXES):
+        return True
+    if any(low.endswith(s) for s in DENYLIST_SUFFIXES):
+        return True
+    if any(sub in low for sub in DENYLIST_SUBSTRINGS):
+        return True
+    return False
+
+
+def _get_writable_dirs():
+    with CFG_LOCK:
+        sec = CFG.get("security") or {}
+        if not sec.get("allow_writes"):
+            return []
+        wdirs = list(sec.get("writable_dirs") or [])
+    out = []
+    for d in wdirs:
+        if os.path.isdir(d) and not _is_forbidden_root(d):
+            rp = os.path.realpath(d)
+            if rp not in out:
+                out.append(rp)
+    return out
+
+
+def _is_path_in_writable_dirs(abs_real_path):
+    for wr in _get_writable_dirs():
+        try:
+            if os.path.commonpath([wr, abs_real_path]) == wr:
+                return True
+        except ValueError:
+            continue
+    return False
+
+
+def _get_allowed_dirs():
+    with CFG_LOCK:
+        sec = CFG.get("security") or {}
+        dirs = list(sec.get("allowed_dirs") or [])
+        wdirs = list(sec.get("writable_dirs") or [])
+        allow_w = bool(sec.get("allow_writes", False))
+    combined = []
+    seen = set()
+    for d in dirs + wdirs:
+        if os.path.isdir(d) and not _is_forbidden_root(d):
+            rp = os.path.realpath(d)
+            if rp not in seen:
+                seen.add(rp)
+                combined.append(rp)
+    w_real = set(_get_writable_dirs()) if allow_w else set()
+    out = []
+    for idx, rp in enumerate(combined):
+        is_w = allow_w and any(
+            os.path.commonpath([wr, rp]) == wr
+            for wr in w_real
+            if os.path.splitdrive(wr)[0] == os.path.splitdrive(rp)[0]
+        )
+        out.append({
+            "id": idx,
+            "name": os.path.basename(rp.rstrip(os.sep)) or rp,
+            "path": rp,
+            "writable": bool(is_w),
+        })
+    return out
+
+
+def _resolve_safe_file_path(root_idx, rel_path):
+    roots = _get_allowed_dirs()
+    try:
+        idx = int(root_idx)
+    except Exception:
+        return None, None, "Invalid folder root."
+    match = next((r for r in roots if r["id"] == idx), None)
+    if not match:
+        return None, None, "Folder root is not whitelisted."
+
+    rel = str(rel_path or "").replace("\\", "/").lstrip("/")
+    if "\x00" in rel:
+        return None, None, "Invalid path."
+    raw_parts = [p for p in rel.split("/") if p not in ("", ".")]
+    if any(p == ".." for p in raw_parts):
+        return None, None, "Path traversal blocked."
+    for part in raw_parts:
+        if _is_sensitive_component(part):
+            return None, None, "Access denied: sensitive file or folder blocked."
+
+    root_real = os.path.realpath(match["path"])
+    candidate = os.path.join(root_real, *raw_parts) if raw_parts else root_real
+    target_real = os.path.realpath(candidate)
+
+    try:
+        common = os.path.commonpath([root_real, target_real])
+    except ValueError:
+        return None, None, "Path outside whitelisted root."
+    if common != root_real:
+        return None, None, "Path traversal / symlink escape blocked."
+
+    rel_resolved = os.path.relpath(target_real, root_real)
+    if rel_resolved != ".":
+        for part in rel_resolved.replace("\\", "/").split("/"):
+            if _is_sensitive_component(part):
+                return None, None, "Access denied: sensitive symlink target blocked."
+
+    return root_real, target_real, None
+
+
+def list_safe_directory(root_idx, rel_path=""):
+    root_real, target_real, err = _resolve_safe_file_path(root_idx, rel_path)
+    if err:
+        return None, err
+    if not os.path.isdir(target_real):
+        return None, "Not a directory."
+    entries = []
+    try:
+        with os.scandir(target_real) as it:
+            for entry in it:
+                if _is_sensitive_component(entry.name):
+                    continue
+                try:
+                    entry_real = os.path.realpath(entry.path)
+                    if os.path.commonpath([root_real, entry_real]) != root_real:
+                        continue
+                    if _is_sensitive_component(os.path.basename(entry_real)):
+                        continue
+                    st = entry.stat(follow_symlinks=True)
+                    is_dir = entry.is_dir(follow_symlinks=True)
+                    rel_child = os.path.relpath(entry.path, root_real).replace("\\", "/")
+                    entries.append({
+                        "name": entry.name,
+                        "path": rel_child,
+                        "is_dir": is_dir,
+                        "size": 0 if is_dir else st.st_size,
+                        "mtime": int(st.st_mtime),
+                    })
+                except Exception:
+                    continue
+    except PermissionError:
+        return None, "Permission denied."
+    entries.sort(key=lambda e: (not e["is_dir"], e["name"].lower()))
+    rel_cur = "" if target_real == root_real else os.path.relpath(target_real, root_real).replace("\\", "/")
+    return {"root": int(root_idx), "path": rel_cur, "writable": _is_path_in_writable_dirs(target_real), "entries": entries[:500]}, None
+
+
+def read_safe_file_preview(root_idx, rel_path):
+    _, target_real, err = _resolve_safe_file_path(root_idx, rel_path)
+    if err:
+        return None, err
+    if not os.path.isfile(target_real):
+        return None, "File not found."
+    try:
+        size = os.path.getsize(target_real)
+        with open(target_real, "rb") as f:
+            raw = f.read(FILE_PREVIEW_MAX_BYTES + 1)
+        truncated = len(raw) > FILE_PREVIEW_MAX_BYTES
+        if truncated:
+            raw = raw[:FILE_PREVIEW_MAX_BYTES]
+        is_binary = b"\x00" in raw[:8192]
+        content = "" if is_binary else raw.decode("utf-8", errors="replace")
+        return {
+            "name": os.path.basename(target_real),
+            "size": size,
+            "truncated": truncated,
+            "is_binary": is_binary,
+            "content": content,
+        }, None
+    except PermissionError:
+        return None, "Permission denied."
+    except Exception as e:
+        return None, str(e)
+
+
+# ---------- Service Log Viewer (Stage 2) ----------
+
+def list_whitelisted_log_sources():
+    sources = [{"id": "hub-audit", "name": "Hub Audit Log", "kind": "audit", "target": "hub-audit.log"}]
+    seen = {"hub-audit"}
+    with CFG_LOCK:
+        svcs = list(CFG.get("services") or [])
+        extra_units = list((CFG.get("security") or {}).get("allowed_log_units") or [])
+    for s in svcs:
+        kind = s.get("kind")
+        if kind == "systemd" and s.get("unit") and re.fullmatch(r"[A-Za-z0-9_.@-]{1,80}", s["unit"]):
+            sid = f"systemd:{s['unit']}"
+            if sid not in seen:
+                seen.add(sid)
+                sources.append({"id": sid, "name": f"{s.get('name') or s['unit']} (systemd)", "kind": "systemd", "target": s["unit"]})
+        elif kind == "docker" and s.get("container") and re.fullmatch(r"[A-Za-z0-9_.-]{1,80}", s["container"]):
+            sid = f"docker:{s['container']}"
+            if sid not in seen:
+                seen.add(sid)
+                sources.append({"id": sid, "name": f"{s.get('name') or s['container']} (Docker)", "kind": "docker", "target": s["container"]})
+    for u in extra_units:
+        sid = f"systemd:{u}"
+        if sid not in seen:
+            seen.add(sid)
+            sources.append({"id": sid, "name": f"{u} (systemd)", "kind": "systemd", "target": u})
+    return sources
+
+
+def read_whitelisted_logs(source_id, lines=100):
+    lines = max(10, min(500, int(lines or 100)))
+    sources = list_whitelisted_log_sources()
+    src = next((s for s in sources if s["id"] == source_id), None)
+    if not src:
+        return None, "Log source is not whitelisted."
+
+    if src["kind"] == "audit":
+        entries = read_audit_log(limit=lines)
+        formatted = [
+            f"{e.get('ts','')}  [{e.get('result','')}]  {e.get('action','')}  target={e.get('target','')}  ip={e.get('ip','')}  {e.get('detail','')}".strip()
+            for e in entries
+        ]
+        return {"source": src, "lines": len(formatted), "text": "\n".join(formatted) or "(No audit entries yet)"}, None
+
+    if src["kind"] == "systemd":
+        if sys.platform != "linux" or not shutil.which("journalctl"):
+            return {"source": src, "lines": 0, "text": "journalctl is only available on Linux systems with systemd."}, None
+        rc, out, err = _run_cmd(["journalctl", "-u", src["target"], "-n", str(lines), "--no-pager"], timeout=4.0)
+        txt = out if out else (err or f"No log output for unit {src['target']} (rc={rc}).")
+        return {"source": src, "lines": len(txt.splitlines()), "text": txt}, None
+
+    if src["kind"] == "docker":
+        if not shutil.which("docker"):
+            return {"source": src, "lines": 0, "text": "Docker CLI is not installed on this system."}, None
+        rc, out, err = _run_cmd(["docker", "logs", "--tail", str(lines), src["target"]], timeout=4.0)
+        txt = (out + ("\n" + err if err else "")).strip() or f"No log output for container {src['target']} (rc={rc})."
+        return {"source": src, "lines": len(txt.splitlines()), "text": txt}, None
+
+    return None, "Unsupported log source."
+
+
+# ---------- 1-Click Quick Actions (Stage 2) ----------
+
+ALLOWED_QUICK_ACTIONS = frozenset({
+    "refresh_hardware",
+    "check_diagnostics",
+    "service_status",
+    "service_restart",
+    "view_logs",
+})
+
+
+def list_quick_actions():
+    with CFG_LOCK:
+        svcs = [
+            {
+                "id": s["id"],
+                "name": s["name"],
+                "kind": s["kind"],
+                "unit": s.get("unit", ""),
+                "container": s.get("container", ""),
+                "can_restart": s["kind"] in ("systemd", "docker") and bool(s.get("unit") or s.get("container")),
+                "log_source": (f"systemd:{s['unit']}" if s["kind"] == "systemd" and s.get("unit") else (f"docker:{s['container']}" if s["kind"] == "docker" and s.get("container") else "")),
+            }
+            for s in (CFG.get("services") or [])
+            if s.get("enabled", True)
+        ]
+    return {
+        "actions": sorted(ALLOWED_QUICK_ACTIONS),
+        "services": svcs,
+        "audit": read_audit_log(limit=30),
+    }
+
+
+def execute_quick_action(action, target, client_ip):
+    act = str(action or "").strip()
+    tgt = str(target or "").strip()
+    if act not in ALLOWED_QUICK_ACTIONS:
+        audit_log(client_ip, f"quick_action:{act}", tgt, "denied", "Action not whitelisted")
+        return 403, {"ok": False, "error": "Action is not whitelisted."}
+
+    if act == "refresh_hardware":
+        hw = detect_hardware()
+        audit_log(client_ip, "refresh_hardware", "system", "ok", hw.get("label", ""))
+        return 200, {"ok": True, "action": act, "hardware": hw}
+
+    if act == "check_diagnostics":
+        diag = build_diagnostics()
+        ok_cnt = sum(1 for c in diag.get("checks", []) if c.get("ok"))
+        total_cnt = len(diag.get("checks", []))
+        audit_log(client_ip, "check_diagnostics", "system", "ok", f"{ok_cnt}/{total_cnt} checks ok")
+        return 200, {"ok": True, "action": act, "diagnostics": diag}
+
+    if act == "view_logs":
+        data, err = read_whitelisted_logs(tgt or "hub-audit", lines=80)
+        if err:
+            audit_log(client_ip, "view_logs", tgt, "denied", err)
+            return 403, {"ok": False, "error": err}
+        audit_log(client_ip, "view_logs", tgt or "hub-audit", "ok", f"{data['lines']} lines")
+        return 200, {"ok": True, "action": act, "logs": data}
+
+    with CFG_LOCK:
+        svc = next((s for s in (CFG.get("services") or []) if s.get("id") == tgt), None)
+    if not svc:
+        audit_log(client_ip, act, tgt, "denied", "Service not in whitelist")
+        return 403, {"ok": False, "error": "Service target is not whitelisted."}
+
+    if act == "service_status":
+        st = probe_service_state(svc)
+        audit_log(client_ip, "service_status", tgt, "ok", st)
+        return 200, {"ok": True, "action": act, "service_id": tgt, "state": st}
+
+    if act == "service_restart":
+        kind = svc.get("kind")
+        if kind == "systemd" and svc.get("unit") and re.fullmatch(r"[A-Za-z0-9_.@-]{1,80}", svc["unit"]):
+            if sys.platform != "linux" or not shutil.which("systemctl"):
+                audit_log(client_ip, "service_restart", tgt, "error", "systemctl unavailable")
+                return 400, {"ok": False, "error": "systemctl is not available on this system."}
+            rc, out, err = _run_cmd(["systemctl", "restart", svc["unit"]], timeout=10.0)
+            ok = (rc == 0)
+            audit_log(client_ip, "service_restart", tgt, "ok" if ok else "error", (err or out or f"rc={rc}")[:180])
+            return (200 if ok else 500), {"ok": ok, "action": act, "service_id": tgt, "detail": (out or err or f"rc={rc}")}
+        if kind == "docker" and svc.get("container") and re.fullmatch(r"[A-Za-z0-9_.-]{1,80}", svc["container"]):
+            if not shutil.which("docker"):
+                audit_log(client_ip, "service_restart", tgt, "error", "docker unavailable")
+                return 400, {"ok": False, "error": "Docker CLI is not available on this system."}
+            rc, out, err = _run_cmd(["docker", "restart", svc["container"]], timeout=15.0)
+            ok = (rc == 0)
+            audit_log(client_ip, "service_restart", tgt, "ok" if ok else "error", (err or out or f"rc={rc}")[:180])
+            return (200 if ok else 500), {"ok": ok, "action": act, "service_id": tgt, "detail": (out or err or f"rc={rc}")}
+        audit_log(client_ip, "service_restart", tgt, "denied", "Service kind not restartable")
+        return 400, {"ok": False, "error": "Only whitelisted systemd or Docker services can be restarted."}
+
+    return 403, {"ok": False, "error": "Action not allowed."}
+
+
+# ---------- Opt-In Web Terminal Manager (Stage 3) ----------
+
+class TerminalManager:
+    def __init__(self):
+        self._lock = threading.RLock()
+        self._proc = None
+        self._port = None
+        self._last_activity = 0.0
+        self._started_at = 0.0
+        self._watcher = None
+
+    @staticmethod
+    def find_ttyd():
+        return shutil.which("ttyd")
+
+    @staticmethod
+    def install_hint():
+        if sys.platform == "darwin":
+            return "brew install ttyd"
+        if sys.platform.startswith("win"):
+            return "Optional on Windows: use WSL with 'sudo apt install ttyd' or install ttyd for Windows."
+        return "sudo apt install ttyd"
+
+    @staticmethod
+    def _pick_local_port():
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            s.bind(("127.0.0.1", 0))
+            return s.getsockname()[1]
+
+    def touch(self):
+        with self._lock:
+            self._last_activity = time.time()
+
+    def is_running(self):
+        with self._lock:
+            return self._proc is not None and self._proc.poll() is None
+
+    def get_port(self):
+        with self._lock:
+            return self._port if self.is_running() else None
+
+    def status(self):
+        with CFG_LOCK:
+            sec = CFG.get("security") or {}
+            enabled = bool(sec.get("terminal_enabled", False))
+            idle_timeout_s = int(sec.get("terminal_idle_timeout_s", 900) or 900)
+        ttyd_path = self.find_ttyd()
+        running = self.is_running()
+        return {
+            "enabled": enabled,
+            "running": running,
+            "ttyd_installed": bool(ttyd_path),
+            "ttyd_path": ttyd_path or "",
+            "bind": "127.0.0.1",
+            "port": self._port if running else None,
+            "proxy_path": "/terminal/" if running else "",
+            "idle_timeout_s": idle_timeout_s,
+            "install_hint": self.install_hint(),
+        }
+
+    def start(self, client_ip=""):
+        with self._lock:
+            ttyd_path = self.find_ttyd()
+            if not ttyd_path:
+                audit_log(client_ip, "terminal_start", "ttyd", "error", "ttyd not installed")
+                return False, "ttyd is not installed on this system.", self.status()
+            if self.is_running():
+                self._last_activity = time.time()
+                return True, "", self.status()
+            port = self._pick_local_port()
+            shell_cmd = os.environ.get("SHELL") or ("/bin/bash" if os.path.exists("/bin/bash") else "/bin/sh")
+            cmd = [ttyd_path, "-i", "127.0.0.1", "-p", str(port), "-W", "--max-clients", "1", shell_cmd]
+            try:
+                self._proc = subprocess.Popen(
+                    cmd,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+            except Exception as e:
+                self._proc = None
+                audit_log(client_ip, "terminal_start", "ttyd", "error", str(e))
+                return False, str(e), self.status()
+            self._port = port
+            now = time.time()
+            self._started_at = now
+            self._last_activity = now
+            for _ in range(15):
+                if self._proc.poll() is not None:
+                    self._proc = None
+                    self._port = None
+                    audit_log(client_ip, "terminal_start", "ttyd", "error", "ttyd exited immediately")
+                    return False, "ttyd exited immediately on start.", self.status()
+                if tcp_open(port, "127.0.0.1", timeout=0.15):
+                    break
+                time.sleep(0.1)
+            with CFG_LOCK:
+                CFG.setdefault("security", {})["terminal_enabled"] = True
+            audit_log(client_ip, "terminal_start", f"127.0.0.1:{port}", "ok", "single-client opt-in terminal started")
+            if not self._watcher or not self._watcher.is_alive():
+                self._watcher = threading.Thread(target=self._idle_watch, daemon=True)
+                self._watcher.start()
+            return True, "", self.status()
+
+    def stop(self, client_ip="", reason="manual"):
+        with self._lock:
+            proc = self._proc
+            self._proc = None
+            self._port = None
+            if proc is not None and proc.poll() is None:
+                try:
+                    proc.terminate()
+                    proc.wait(timeout=3)
+                except Exception:
+                    try:
+                        proc.kill()
+                    except Exception:
+                        pass
+            with CFG_LOCK:
+                CFG.setdefault("security", {})["terminal_enabled"] = False
+            audit_log(client_ip, "terminal_stop", "ttyd", "ok", reason)
+            return self.status()
+
+    def _idle_watch(self):
+        while True:
+            time.sleep(15)
+            with self._lock:
+                if not self.is_running():
+                    return
+                with CFG_LOCK:
+                    idle_limit = int((CFG.get("security") or {}).get("terminal_idle_timeout_s", 900) or 900)
+                if time.time() - self._last_activity > idle_limit:
+                    self.stop(client_ip="system", reason="idle_timeout")
+                    return
+
+
+TERMINAL_MGR = TerminalManager()
+
+
 # ==================== HTTP HANDLER ====================
 
+SECURITY_HEADERS_BASE = (
+    ("X-Content-Type-Options", "nosniff"),
+    ("Referrer-Policy", "no-referrer"),
+    ("Permissions-Policy", "geolocation=(), microphone=(), camera=()"),
+)
+
+CSP_DEFAULT = (
+    "default-src 'self'; "
+    "script-src 'self'; "
+    "style-src 'self' 'unsafe-inline'; "
+    "img-src 'self' data:; "
+    "connect-src 'self' ws: wss:; "
+    "frame-src 'self'; "
+    "frame-ancestors 'none'; "
+    "base-uri 'self'; "
+    "form-action 'self'"
+)
+
+
+
+# ==============================================================================
+# Kallubi AI Hub v1.2.0 Features (Pure Python stdlib, security-hardened)
+# ==============================================================================
+
+FILE_EDIT_MAX_BYTES = 256 * 1024
+UPLOAD_BLOCKED_SUFFIXES = frozenset({
+    ".exe", ".dll", ".so", ".msi", ".bat", ".cmd", ".ps1", ".sh",
+    ".com", ".scr", ".vbs", ".appimage", ".deb", ".rpm", ".dmg", ".pkg",
+})
+
+
+def _sanitize_upload_filename(raw_name):
+    name = os.path.basename(str(raw_name or "").replace("\\", "/").strip())
+    if not name or name in (".", "..") or "\x00" in name:
+        return None, "Invalid filename."
+    if any(ord(c) < 32 for c in name):
+        return None, "Invalid control characters in filename."
+    if name.startswith("."):
+        return None, "Dotfiles are blocked for uploads."
+    if len(name) > 180:
+        return None, "Filename too long."
+    if _is_sensitive_component(name):
+        return None, "Access denied: sensitive filename blocked."
+    low = name.lower()
+    if any(low.endswith(suf) for suf in UPLOAD_BLOCKED_SUFFIXES):
+        return None, "Executable or installer file types are blocked."
+    return name, None
+
+
+def _max_upload_bytes():
+    with CFG_LOCK:
+        mb = int((CFG.get("security") or {}).get("max_upload_mb", 25) or 25)
+    return max(1, min(100, mb)) * 1024 * 1024
+
+
+def _atomic_write_bytes(target_path, data_bytes, mode=0o644):
+    parent = os.path.dirname(target_path)
+    tmp_name = f".kallubi_tmp_{secrets.token_hex(8)}"
+    tmp_path = os.path.join(parent, tmp_name)
+    try:
+        with open(tmp_path, "wb") as f:
+            f.write(data_bytes)
+            f.flush()
+            os.fsync(f.fileno())
+        try:
+            os.chmod(tmp_path, mode)
+        except Exception:
+            pass
+        os.replace(tmp_path, target_path)
+    finally:
+        if os.path.exists(tmp_path):
+            try:
+                os.unlink(tmp_path)
+            except Exception:
+                pass
+
+
+def save_uploaded_file(root_idx, rel_dir, raw_filename, data_bytes, client_ip):
+    with CFG_LOCK:
+        allow_w = bool((CFG.get("security") or {}).get("allow_writes", False))
+    if not allow_w:
+        audit_log(client_ip, "file_upload", str(raw_filename)[:64], "denied", "Writes disabled")
+        return 403, {"ok": False, "error": "File uploads are disabled by default (enable in Settings -> Security)."}
+    if len(data_bytes) > _max_upload_bytes():
+        audit_log(client_ip, "file_upload", str(raw_filename)[:64], "denied", "Size limit exceeded")
+        return 413, {"ok": False, "error": f"File exceeds upload limit ({_max_upload_bytes() // (1024*1024)} MB)."}
+    fname, ferr = _sanitize_upload_filename(raw_filename)
+    if ferr:
+        audit_log(client_ip, "file_upload", str(raw_filename)[:64], "denied", ferr)
+        return 403, {"ok": False, "error": ferr}
+
+    root_real, dir_real, err = _resolve_safe_file_path(root_idx, rel_dir or "")
+    if err:
+        audit_log(client_ip, "file_upload", fname, "denied", err)
+        return 403, {"ok": False, "error": err}
+    if not os.path.isdir(dir_real):
+        return 400, {"ok": False, "error": "Target folder does not exist."}
+    if not _is_path_in_writable_dirs(dir_real):
+        audit_log(client_ip, "file_upload", fname, "denied", "Directory not in writable_dirs")
+        return 403, {"ok": False, "error": "Target folder is read-only (not in writable_dirs)."}
+
+    target_candidate = os.path.join(dir_real, fname)
+    if os.path.islink(target_candidate):
+        audit_log(client_ip, "file_upload", fname, "denied", "Symlink overwrite blocked")
+        return 403, {"ok": False, "error": "Overwriting symlinks is blocked."}
+    target_real = os.path.realpath(target_candidate)
+    if os.path.commonpath([root_real, target_real]) != root_real or not _is_path_in_writable_dirs(os.path.dirname(target_real)):
+        audit_log(client_ip, "file_upload", fname, "denied", "Path escape blocked")
+        return 403, {"ok": False, "error": "Path traversal blocked."}
+
+    try:
+        _atomic_write_bytes(target_real, data_bytes)
+        rel_out = os.path.relpath(target_real, root_real).replace("\\", "/")
+        audit_log(client_ip, "file_upload", fname, "ok", f"size={len(data_bytes)}B")
+        return 200, {"ok": True, "name": fname, "path": rel_out, "size": len(data_bytes)}
+    except PermissionError:
+        return 403, {"ok": False, "error": "Permission denied on host filesystem."}
+    except Exception as e:
+        return 500, {"ok": False, "error": str(e)}
+
+
+def save_edited_file(root_idx, rel_path, content_str, client_ip):
+    with CFG_LOCK:
+        allow_w = bool((CFG.get("security") or {}).get("allow_writes", False))
+    if not allow_w:
+        audit_log(client_ip, "file_edit", str(rel_path)[:64], "denied", "Writes disabled")
+        return 403, {"ok": False, "error": "File editing is disabled by default (enable in Settings -> Security)."}
+    if not isinstance(content_str, str):
+        return 400, {"ok": False, "error": "Content must be text."}
+    if "\x00" in content_str:
+        return 400, {"ok": False, "error": "Binary content not allowed in text editor."}
+    data = content_str.encode("utf-8")
+    if len(data) > FILE_EDIT_MAX_BYTES:
+        return 413, {"ok": False, "error": f"Edited file exceeds {FILE_EDIT_MAX_BYTES // 1024} KB limit."}
+
+    root_real, target_real, err = _resolve_safe_file_path(root_idx, rel_path)
+    if err:
+        audit_log(client_ip, "file_edit", os.path.basename(str(rel_path)), "denied", err)
+        return 403, {"ok": False, "error": err}
+    fname = os.path.basename(target_real)
+    _, ferr = _sanitize_upload_filename(fname)
+    if ferr:
+        audit_log(client_ip, "file_edit", fname, "denied", ferr)
+        return 403, {"ok": False, "error": ferr}
+    if not _is_path_in_writable_dirs(os.path.dirname(target_real)):
+        audit_log(client_ip, "file_edit", fname, "denied", "Not in writable_dirs")
+        return 403, {"ok": False, "error": "Folder is read-only (not in writable_dirs)."}
+    if os.path.isdir(target_real):
+        return 400, {"ok": False, "error": "Cannot overwrite a directory."}
+
+    try:
+        _atomic_write_bytes(target_real, data)
+        audit_log(client_ip, "file_edit", fname, "ok", f"size={len(data)}B")
+        return 200, {"ok": True, "name": fname, "size": len(data)}
+    except PermissionError:
+        return 403, {"ok": False, "error": "Permission denied."}
+    except Exception as e:
+        return 500, {"ok": False, "error": str(e)}
+
+
+def _parse_multipart_form(body_bytes, content_type):
+    m = re.search(r'boundary=(?:"([^"]+)"|([^;\s]+))', content_type or "", re.I)
+    if not m:
+        return {}, None, None
+    boundary = (m.group(1) or m.group(2)).encode("latin-1")
+    delim = b"--" + boundary
+    parts = body_bytes.split(delim)
+    fields = {}
+    file_name = None
+    file_bytes = None
+    for part in parts[1:]:
+        if part.startswith(b"--"):
+            break
+        if part.startswith(b"\r\n"):
+            part = part[2:]
+        if part.endswith(b"\r\n"):
+            part = part[:-2]
+        sep = part.find(b"\r\n\r\n")
+        if sep < 0:
+            continue
+        hdr_raw = part[:sep].decode("utf-8", errors="replace")
+        payload = part[sep + 4:]
+        cd_m = re.search(r'Content-Disposition:[^\r\n]*name="([^"]+)"', hdr_raw, re.I)
+        if not cd_m:
+            continue
+        field_name = cd_m.group(1)
+        fn_m = re.search(r'filename="([^"]*)"', hdr_raw, re.I)
+        if fn_m:
+            file_name = fn_m.group(1)
+            file_bytes = payload
+        else:
+            fields[field_name] = payload.decode("utf-8", errors="replace")
+    return fields, file_name, file_bytes
+
+
+# ---------- Feature 2: Tailscale / WireGuard Remote-Access Detection ----------
+
+def detect_remote_access(port=None):
+    p = port or _SERVER_PORT
+    ts = {"installed": False, "active": False, "ip": "", "dns_name": "", "url": ""}
+    wg = {"installed": False, "active": False, "interface": "", "ip": "", "url": ""}
+
+    ts_bin = shutil.which("tailscale")
+    if ts_bin:
+        ts["installed"] = True
+        rc, out = _run_cmd([ts_bin, "status", "--json"], timeout=1.5)
+        if rc == 0 and out.strip():
+            try:
+                j = json.loads(out)
+                state = str(j.get("BackendState") or "")
+                self_node = j.get("Self") or {}
+                ips = self_node.get("TailscaleIPs") or []
+                ip4 = next((ip for ip in ips if "." in str(ip)), str(ips[0]) if ips else "")
+                dns = str(self_node.get("DNSName") or "").rstrip(".")
+                if state == "Running" and (ip4 or dns):
+                    ts["active"] = True
+                    ts["ip"] = ip4
+                    ts["dns_name"] = dns
+                    host = dns or ip4
+                    ts["url"] = f"http://{host}:{p}"
+            except Exception:
+                pass
+
+    wg_bin = shutil.which("wg")
+    wg_ifaces = []
+    if wg_bin:
+        wg["installed"] = True
+        rc, out = _run_cmd([wg_bin, "show", "interfaces"], timeout=1.2)
+        if rc == 0 and out.strip():
+            wg_ifaces = [x.strip() for x in out.strip().split() if re.fullmatch(r"[A-Za-z0-9_.-]{1,32}", x.strip())]
+    if not wg_ifaces and os.path.isdir("/sys/class/net"):
+        try:
+            wg_ifaces = [n for n in os.listdir("/sys/class/net") if n.startswith("wg") and re.fullmatch(r"[A-Za-z0-9_.-]{1,32}", n)]
+            if wg_ifaces:
+                wg["installed"] = True
+        except Exception:
+            pass
+    if wg_ifaces:
+        iface = wg_ifaces[0]
+        ip_bin = shutil.which("ip")
+        wg_ip = ""
+        if ip_bin:
+            rc, out = _run_cmd([ip_bin, "-4", "-o", "addr", "show", "dev", iface], timeout=1.0)
+            if rc == 0:
+                m = re.search(r"inet\s+(\d+\.\d+\.\d+\.\d+)/", out)
+                if m:
+                    wg_ip = m.group(1)
+        if wg_ip:
+            wg["active"] = True
+            wg["interface"] = iface
+            wg["ip"] = wg_ip
+            wg["url"] = f"http://{wg_ip}:{p}"
+
+    net = get_network_info(p)
+    lan_url = net.get("lan_url") or f"http://127.0.0.1:{p}"
+    preferred = ts["url"] or wg["url"] or lan_url
+    return {
+        "ok": True,
+        "tailscale": ts,
+        "wireguard": wg,
+        "lan_url": lan_url,
+        "preferred_url": preferred,
+        "bind_is_loopback": _is_loopback_bind(_SERVER_BIND),
+    }
+
+
+# ---------- Feature 3: 24h Telemetry History Ring Buffer ----------
+
+class TelemetryHistory:
+    def __init__(self, maxlen=1440, interval_s=60):
+        self.maxlen = maxlen
+        self.interval_s = interval_s
+        self._lock = threading.Lock()
+        self._buf = deque(maxlen=maxlen)
+
+    def record(self, sample):
+        with self._lock:
+            self._buf.append(sample)
+
+    def sample_now(self, dispatch_alerts=False):
+        try:
+            hw = detect_hardware()
+            sm = system_metrics()
+            th = read_thermal_and_power(hw.get("vendor"))
+            ram_pct = None
+            if sm.get("ram_total_gb") and sm["ram_total_gb"] > 0:
+                ram_pct = round((sm.get("ram_used_gb", 0) / sm["ram_total_gb"]) * 100.0, 1)
+            vram_pct = None
+            if sm.get("vram_total_gb") and sm["vram_total_gb"] > 0:
+                vram_pct = round((sm.get("vram_used_gb", 0) / sm["vram_total_gb"]) * 100.0, 1)
+            sample = {
+                "ts": int(time.time()),
+                "gpu_temp": th.get("gpu_temp_c"),
+                "cpu_temp": th.get("cpu_temp_c"),
+                "power_w": th.get("gpu_power_w") if th.get("gpu_power_w") is not None else th.get("cpu_power_w"),
+                "ram_pct": ram_pct,
+                "vram_pct": vram_pct,
+            }
+            self.record(sample)
+            if dispatch_alerts:
+                evaluate_alerts(metrics=sm, thermal=th, dispatch_webhook=True)
+            return sample
+        except Exception:
+            return None
+
+    def get_samples(self, limit=1440):
+        with self._lock:
+            items = list(self._buf)
+        if not items:
+            s = self.sample_now(dispatch_alerts=False)
+            if s:
+                items = [s]
+        lim = max(1, min(self.maxlen, int(limit or self.maxlen)))
+        return items[-lim:]
+
+
+TELEMETRY_HISTORY = TelemetryHistory(maxlen=1440, interval_s=60)
+
+
+# ---------- Feature 4: Local Model & VRAM Compatibility Checker ----------
+
+def estimate_model_vram_gb(size_bytes=0, name="", param_str="", quant_str=""):
+    if size_bytes and size_bytes > 0:
+        return round((float(size_bytes) / (1024 ** 3)) * 1.18 + 0.5, 2)
+    src_txt = f"{param_str} {name}".lower()
+    m = re.search(r"(\d+(?:\.\d+)?)\s*b\b", src_txt)
+    if not m:
+        m = re.search(r"[-_:](\d+(?:\.\d+)?)b(?:[-_.]|$)", src_txt)
+    if not m:
+        return None
+    params_b = float(m.group(1))
+    q = f"{quant_str} {name}".lower()
+    if any(k in q for k in ("fp16", "f16", "bf16")):
+        gb_per_b = 2.05
+    elif any(k in q for k in ("q8", "int8", "8bit")):
+        gb_per_b = 1.08
+    elif any(k in q for k in ("q6",)):
+        gb_per_b = 0.85
+    elif any(k in q for k in ("q5",)):
+        gb_per_b = 0.74
+    elif any(k in q for k in ("q2", "q3", "iq2", "iq3")):
+        gb_per_b = 0.48
+    else:
+        gb_per_b = 0.62
+    return round(params_b * gb_per_b + 0.5, 2)
+
+
+def classify_vram_fit(est_vram_gb, gpu_vram_gb):
+    if est_vram_gb is None:
+        return "unknown"
+    if not gpu_vram_gb or gpu_vram_gb <= 0:
+        return "cpu"
+    if est_vram_gb <= gpu_vram_gb * 0.85:
+        return "fits"
+    if est_vram_gb <= gpu_vram_gb * 1.05:
+        return "tight"
+    return "too_large"
+
+
+def discover_local_models():
+    hw = detect_hardware()
+    sm = system_metrics()
+    gpu_vram_gb = float(hw.get("vram_total_gb") or hw.get("vram_gb") or sm.get("vram_total_gb") or 0)
+    total_ram_gb = float(sm.get("ram_total_gb") or 0)
+    models = []
+    seen = set()
+
+    try:
+        req = urllib.request.Request("http://127.0.0.1:11434/api/tags", method="GET")
+        with urllib.request.urlopen(req, timeout=0.8) as resp:
+            if resp.status == 200:
+                data = json.loads(resp.read(512 * 1024).decode("utf-8", errors="replace"))
+                for item in (data.get("models") or [])[:100]:
+                    mname = str(item.get("name") or item.get("model") or "").strip()
+                    if not mname or ("ollama", mname) in seen:
+                        continue
+                    seen.add(("ollama", mname))
+                    size_b = int(item.get("size") or 0)
+                    det = item.get("details") or {}
+                    pstr = str(det.get("parameter_size") or "")
+                    qstr = str(det.get("quantization_level") or "")
+                    est = estimate_model_vram_gb(size_b, mname, pstr, qstr)
+                    models.append({
+                        "name": mname,
+                        "source": "ollama",
+                        "size_gb": round(size_b / (1024 ** 3), 2) if size_b else None,
+                        "params": pstr,
+                        "quant": qstr,
+                        "est_vram_gb": est,
+                        "fit": classify_vram_fit(est, gpu_vram_gb),
+                    })
+    except Exception:
+        pass
+
+    with CFG_LOCK:
+        svcs = list(CFG.get("services") or [])
+        mdirs = list((CFG.get("models") or {}).get("model_dirs") or [])
+    checked_ports = set()
+    for s in svcs:
+        if not s.get("enabled") or not s.get("is_llm"):
+            continue
+        port = s.get("port")
+        if not port or port in checked_ports or port == 11434:
+            continue
+        checked_ports.add(port)
+        try:
+            req = urllib.request.Request(f"http://127.0.0.1:{int(port)}/v1/models", method="GET")
+            with urllib.request.urlopen(req, timeout=0.8) as resp:
+                if resp.status == 200:
+                    data = json.loads(resp.read(512 * 1024).decode("utf-8", errors="replace"))
+                    for item in (data.get("data") or [])[:50]:
+                        mid = str(item.get("id") or "").strip()
+                        if not mid or ("openai", mid) in seen:
+                            continue
+                        seen.add(("openai", mid))
+                        est = estimate_model_vram_gb(0, mid)
+                        models.append({
+                            "name": mid,
+                            "source": s.get("name") or "openai-api",
+                            "size_gb": None,
+                            "params": "",
+                            "quant": "",
+                            "est_vram_gb": est,
+                            "fit": classify_vram_fit(est, gpu_vram_gb),
+                        })
+        except Exception:
+            pass
+
+    for d in mdirs[:10]:
+        if not os.path.isdir(d) or _is_forbidden_root(d):
+            continue
+        root_real = os.path.realpath(d)
+        try:
+            for dirpath, dirnames, filenames in os.walk(root_real):
+                rel = os.path.relpath(dirpath, root_real)
+                depth = 0 if rel == "." else rel.count(os.sep) + 1
+                if depth >= 2:
+                    dirnames[:] = []
+                for fn in filenames:
+                    if not fn.lower().endswith(".gguf"):
+                        continue
+                    fp = os.path.join(dirpath, fn)
+                    rp = os.path.realpath(fp)
+                    try:
+                        if os.path.commonpath([root_real, rp]) != root_real:
+                            continue
+                        st = os.stat(rp)
+                    except Exception:
+                        continue
+                    if ("gguf", fn) in seen:
+                        continue
+                    seen.add(("gguf", fn))
+                    est = estimate_model_vram_gb(st.st_size, fn)
+                    models.append({
+                        "name": fn,
+                        "source": "gguf",
+                        "size_gb": round(st.st_size / (1024 ** 3), 2),
+                        "params": "",
+                        "quant": "",
+                        "est_vram_gb": est,
+                        "fit": classify_vram_fit(est, gpu_vram_gb),
+                    })
+                    if len(models) >= 150:
+                        break
+        except Exception:
+            continue
+
+    return {
+        "ok": True,
+        "gpu_name": hw.get("gpu") or hw.get("label") or "CPU",
+        "gpu_vram_gb": round(gpu_vram_gb, 1),
+        "total_ram_gb": round(total_ram_gb, 1),
+        "models": models,
+    }
+
+
+# ---------- Feature 5: Threshold Alerts (GPU Temp & Disk Usage) ----------
+
+ALERT_LAST_SENT = {}
+ALERT_LOCK = threading.Lock()
+
+
+def _is_safe_webhook_url(url):
+    try:
+        u = urllib.parse.urlparse(str(url or "").strip())
+        if u.scheme not in ("http", "https") or not u.hostname:
+            return False
+        host = u.hostname.lower().strip(".")
+        if host in ("metadata.google.internal", "metadata", "0.0.0.0"):
+            return False
+        try:
+            ip = ipaddress.ip_address(host)
+            if ip.is_link_local or ip.is_unspecified or ip.is_multicast:
+                return False
+        except ValueError:
+            pass
+        return True
+    except Exception:
+        return False
+
+
+def evaluate_alerts(metrics=None, thermal=None, dispatch_webhook=False):
+    with CFG_LOCK:
+        al_cfg = dict(CFG.get("alerts") or {})
+    if not al_cfg.get("enabled", True):
+        return []
+    gpu_thresh = int(al_cfg.get("gpu_temp_c", 82) or 82)
+    disk_thresh = int(al_cfg.get("disk_percent", 85) or 85)
+    wh_url = str(al_cfg.get("webhook_url") or "").strip()
+    cooldown_s = int(al_cfg.get("cooldown_s", 300) or 300)
+
+    sm = metrics if metrics is not None else system_metrics()
+    th = thermal if thermal is not None else read_thermal_and_power()
+    now = int(time.time())
+    alerts = []
+
+    gpu_t = th.get("gpu_temp_c")
+    if gpu_t is not None and float(gpu_t) >= gpu_thresh:
+        sev = "critical" if float(gpu_t) >= gpu_thresh + 8 else "warning"
+        alerts.append({
+            "id": "gpu_temp",
+            "kind": "gpu_temp",
+            "severity": sev,
+            "title": f"GPU Temperature High ({gpu_t} °C)",
+            "detail": f"GPU temperature reached {gpu_t} °C (threshold: {gpu_thresh} °C).",
+            "value": float(gpu_t),
+            "threshold": gpu_thresh,
+            "ts": now,
+        })
+
+    for d in (sm.get("disks") or []):
+        pct = d.get("pct")
+        if pct is not None and float(pct) >= disk_thresh:
+            mount = str(d.get("mount") or d.get("label") or "/")
+            sev = "critical" if float(pct) >= min(98, disk_thresh + 8) else "warning"
+            alerts.append({
+                "id": f"disk:{mount}",
+                "kind": "disk",
+                "severity": sev,
+                "title": f"Disk Space High on {mount} ({pct}%)",
+                "detail": f"Volume {mount} is {pct}% full (threshold: {disk_thresh}%).",
+                "value": float(pct),
+                "threshold": disk_thresh,
+                "ts": now,
+            })
+
+    if dispatch_webhook and alerts and wh_url and _is_safe_webhook_url(wh_url):
+        to_send = []
+        with ALERT_LOCK:
+            for a in alerts:
+                last = ALERT_LAST_SENT.get(a["id"], 0)
+                if now - last >= cooldown_s:
+                    ALERT_LAST_SENT[a["id"]] = now
+                    to_send.append(a)
+        if to_send:
+            try:
+                summary = "; ".join(f"{a['title']}" for a in to_send)
+                payload = json.dumps({"source": "kallubi-ai-hub", "alerts": to_send, "content": summary, "text": summary}).encode("utf-8")
+                req = urllib.request.Request(wh_url, data=payload, headers={"Content-Type": "application/json", "User-Agent": f"Kallubi-AI-Hub/{APP_VERSION}"}, method="POST")
+                with urllib.request.urlopen(req, timeout=3.0):
+                    pass
+                audit_log("system", "alert_webhook", "alerts", "ok", summary[:160])
+            except Exception as e:
+                audit_log("system", "alert_webhook", "alerts", "error", str(e)[:120])
+
+    return alerts
+
+
+# ---------- Feature 6: 1-Click Anonymized Diagnostic Report ----------
+
+def _redact_text(text):
+    s = str(text or "")
+    home = os.path.expanduser("~")
+    if home and len(home) > 2:
+        s = s.replace(home, "<HOME>")
+    s = re.sub(r"/(?:home|Users)/[A-Za-z0-9._-]+", "<HOME>", s)
+    s = re.sub(r"[A-Za-z]:\\Users\\[A-Za-z0-9._-]+", "<HOME>", s)
+    try:
+        user = getpass.getuser()
+        if user and len(user) >= 3:
+            s = re.sub(r"\b" + re.escape(user) + r"\b", "<USER>", s)
+    except Exception:
+        pass
+    try:
+        host = socket.gethostname()
+        if host and len(host) >= 3:
+            s = re.sub(r"\b" + re.escape(host) + r"\b", "<HOST>", s, flags=re.I)
+    except Exception:
+        pass
+    s = re.sub(r"\b(?:\d{1,3}\.){3}\d{1,3}\b", "[REDACTED_IP]", s)
+    s = re.sub(r"\b(?:[0-9a-fA-F]{1,4}:){2,7}[0-9a-fA-F]{1,4}\b", "[REDACTED_IP6]", s)
+    s = re.sub(r"(?i)(bearer\s+|token[=:]\s*|api[_-]?key[=:]\s*|secret[=:]\s*)([A-Za-z0-9._~+/=-]{8,})", r"\1[REDACTED_TOKEN]", s)
+    s = re.sub(r"\b[0-9a-fA-F]{32,}\b", "[REDACTED_TOKEN]", s)
+    s = re.sub(r"(?<![A-Za-z0-9_])/(?:[A-Za-z0-9._-]+/)+([A-Za-z0-9._-]+)", r"<PATH>/\1", s)
+    return s
+
+
+def build_anonymized_report():
+    hw = detect_hardware()
+    sm = system_metrics()
+    th = read_thermal_and_power(hw.get("vendor"))
+    alerts = evaluate_alerts(metrics=sm, thermal=th, dispatch_webhook=False)
+    with CFG_LOCK:
+        svcs = list(CFG.get("services") or [])
+        sch = dict(CFG.get("schedule") or {})
+        sec = dict(CFG.get("security") or {})
+
+    svc_lines = []
+    for s in svcs:
+        st = probe_service_state(s) if s.get("enabled") else "disabled"
+        svc_lines.append(f"- {s.get('id')} ({s.get('kind')}): **{st}**")
+    if not svc_lines:
+        svc_lines.append("- None configured")
+
+    disk_lines = []
+    for d in (sm.get("disks") or []):
+        disk_lines.append(f"- {d.get('mount', '/')}: {d.get('used_gb', '?')}/{d.get('total_gb', '?')} GB ({d.get('pct', '?')}%)")
+
+    alert_lines = [f"- [{a['severity'].upper()}] {a['title']}" for a in alerts] or ["- None active"]
+
+    audit_entries = read_audit_log(limit=15)
+    audit_lines = []
+    for e in audit_entries:
+        tgt = os.path.basename(str(e.get("target") or ""))
+        det = _redact_text(e.get("detail") or "")
+        audit_lines.append(f"- {e.get('ts', '')} | {e.get('action', '')} | {tgt} | {e.get('result', '')} | {det}")
+    if not audit_lines:
+        audit_lines.append("- No recent audit entries")
+
+    now_iso = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+    lines = [
+        "# Kallubi AI Hub Diagnostic Report (Anonymized)",
+        "",
+        f"- **Hub Version:** v{APP_VERSION} (Universal)",
+        f"- **Generated:** {now_iso}",
+        f"- **OS / Arch:** {platform.system()} {platform.release()} ({platform.machine()})",
+        f"- **Python:** {platform.python_version()}",
+        f"- **Hardware:** {_redact_text(hw.get('label') or hw.get('gpu') or 'Unknown')} (Vendor: {hw.get('vendor', 'unknown')}, VRAM: {hw.get('vram_total_gb') or hw.get('vram_gb') or 0} GB)",
+        f"- **RAM:** {sm.get('ram_used_gb', '?')} / {sm.get('ram_total_gb', '?')} GB",
+        f"- **Thermals / Power:** GPU {th.get('gpu_temp_c', 'n/a')} °C, CPU {th.get('cpu_temp_c', 'n/a')} °C, Power {th.get('gpu_power_w') if th.get('gpu_power_w') is not None else th.get('cpu_power_w', 'n/a')} W",
+        f"- **Security Posture:** Auth=configured | Writes={'enabled' if sec.get('allow_writes') else 'disabled'} | Terminal={'enabled' if sec.get('terminal_enabled') else 'disabled'} | Night Schedule={'enabled' if sch.get('enabled') else 'disabled'}",
+        "",
+        "## Disks",
+        *disk_lines,
+        "",
+        "## Services",
+        *svc_lines,
+        "",
+        "## Active Alerts",
+        *alert_lines,
+        "",
+        "## Recent Audit Events (Redacted)",
+        *audit_lines,
+        "",
+    ]
+    report_md = _redact_text("\n".join(lines))
+    return {
+        "ok": True,
+        "generated_at": int(time.time()),
+        "filename": "kallubi-ai-hub-diagnostic-report.md",
+        "report": report_md,
+    }
+
+
+# ---------- Feature 7: Power-Saver / Night-Mode Schedule ----------
+
+SCHEDULER_LOCK = threading.Lock()
+SCHEDULER_STATE = {"in_quiet_window": False, "last_run": 0, "last_action": ""}
+
+
+def _hhmm_to_min(hhmm):
+    parts = str(hhmm or "00:00").split(":")
+    return int(parts[0]) * 60 + int(parts[1])
+
+
+def is_in_quiet_window(start_hhmm, end_hhmm, now_dt=None):
+    dt = now_dt or datetime.datetime.now()
+    cur = dt.hour * 60 + dt.minute
+    s = _hhmm_to_min(start_hhmm)
+    e = _hhmm_to_min(end_hhmm)
+    if s == e:
+        return False
+    if s < e:
+        return s <= cur < e
+    return cur >= s or cur < e
+
+
+def get_schedule_status():
+    with CFG_LOCK:
+        sch = dict(CFG.get("schedule") or {"enabled": False, "quiet_start": "23:00", "quiet_end": "07:00", "services": []})
+        eligible = [
+            {"id": s["id"], "name": s["name"], "kind": s["kind"]}
+            for s in (CFG.get("services") or [])
+            if s.get("kind") in ("systemd", "docker")
+        ]
+    in_q = bool(sch.get("enabled")) and is_in_quiet_window(sch.get("quiet_start", "23:00"), sch.get("quiet_end", "07:00"))
+    with SCHEDULER_LOCK:
+        st = dict(SCHEDULER_STATE)
+    return {
+        "ok": True,
+        "schedule": sch,
+        "eligible_services": eligible,
+        "in_quiet_window": in_q,
+        "last_run": st["last_run"],
+        "last_action": st["last_action"],
+    }
+
+
+def update_schedule(payload, client_ip):
+    global CFG
+    if not isinstance(payload, dict):
+        return 400, {"ok": False, "error": "Invalid schedule payload."}
+    enabled = bool(payload.get("enabled", False))
+    q_start = str(payload.get("quiet_start") or "23:00").strip()
+    q_end = str(payload.get("quiet_end") or "07:00").strip()
+    if not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", q_start) or not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", q_end):
+        return 400, {"ok": False, "error": "Times must be in HH:MM (24h) format."}
+    req_svcs = payload.get("services") if isinstance(payload.get("services"), list) else []
+    with CFG_LOCK:
+        eligible_ids = {s["id"] for s in (CFG.get("services") or []) if s.get("kind") in ("systemd", "docker")}
+    clean_svcs = []
+    for sid in req_svcs:
+        ss = str(sid or "").strip()
+        if ss not in eligible_ids:
+            audit_log(client_ip, "schedule_save", ss[:40], "denied", "Non-whitelisted service")
+            return 400, {"ok": False, "error": f"Service '{ss}' is not a whitelisted controllable service."}
+        if ss not in clean_svcs:
+            clean_svcs.append(ss)
+
+    with CFG_LOCK:
+        new_cfg = json.loads(json.dumps(CFG))
+        new_cfg["schedule"] = {
+            "enabled": enabled,
+            "quiet_start": q_start,
+            "quiet_end": q_end,
+            "services": clean_svcs,
+        }
+        saved = save_config(new_cfg)
+        CFG = saved
+    audit_log(client_ip, "schedule_save", "schedule", "ok", f"enabled={enabled} {q_start}-{q_end} svcs={len(clean_svcs)}")
+    return 200, get_schedule_status()
+
+
+def _scheduler_tick():
+    with CFG_LOCK:
+        sch = dict(CFG.get("schedule") or {})
+        svcs_by_id = {s["id"]: s for s in (CFG.get("services") or [])}
+    if not sch.get("enabled") or not sch.get("services"):
+        with SCHEDULER_LOCK:
+            SCHEDULER_STATE["in_quiet_window"] = False
+        return
+    now_in = is_in_quiet_window(sch.get("quiet_start", "23:00"), sch.get("quiet_end", "07:00"))
+    with SCHEDULER_LOCK:
+        prev_in = SCHEDULER_STATE["in_quiet_window"]
+        if now_in == prev_in:
+            return
+        SCHEDULER_STATE["in_quiet_window"] = now_in
+        SCHEDULER_STATE["last_run"] = int(time.time())
+        SCHEDULER_STATE["last_action"] = "pause" if now_in else "resume"
+
+    action = "stop" if now_in else "start"
+    for sid in sch.get("services") or []:
+        s = svcs_by_id.get(sid)
+        if not s:
+            continue
+        if s.get("kind") == "systemd" and s.get("unit") and shutil.which("systemctl"):
+            rc, _ = _run_cmd(["systemctl", action, s["unit"]], timeout=10.0)
+            audit_log("scheduler", f"schedule_{action}", sid, "ok" if rc == 0 else "error", s["unit"])
+        elif s.get("kind") == "docker" and s.get("container") and shutil.which("docker"):
+            rc, _ = _run_cmd(["docker", action, s["container"]], timeout=10.0)
+            audit_log("scheduler", f"schedule_{action}", sid, "ok" if rc == 0 else "error", s["container"])
+
+
+_BG_STOP = threading.Event()
+
+
+def _background_worker_loop():
+    TELEMETRY_HISTORY.sample_now(dispatch_alerts=False)
+    while not _BG_STOP.wait(60.0):
+        try:
+            TELEMETRY_HISTORY.sample_now(dispatch_alerts=True)
+            _scheduler_tick()
+        except Exception:
+            pass
+
 class HubHandler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
     def log_message(self, fmt, *args):
         return
 
-    def _send_bytes(self, code, data, ctype, cache="no-store"):
+    def _client_ip(self):
+        return (self.client_address[0] if self.client_address else "unknown")
+
+    def _is_https(self):
+        proto = (self.headers.get("X-Forwarded-Proto") or "").split(",")[0].strip().lower()
+        return proto == "https"
+
+    def _get_cookie(self, name):
+        raw = self.headers.get("Cookie")
+        if not raw:
+            return ""
+        c = SimpleCookie()
+        try:
+            c.load(raw)
+        except Exception:
+            return ""
+        return c[name].value if name in c else ""
+
+    def _current_session(self):
+        tok = self._get_cookie(SESSION_COOKIE_NAME)
+        return get_session(tok)
+
+    def _validate_origin_host(self):
+        host = (self.headers.get("Host") or "").strip().lower()
+        origin = (self.headers.get("Origin") or "").strip()
+        if not origin:
+            return True
+        try:
+            u = urllib.parse.urlparse(origin)
+            origin_host = (u.netloc or "").strip().lower()
+            if not origin_host:
+                return False
+            if origin_host == host:
+                return True
+            h_only, _, h_port = host.partition(":")
+            o_only, _, o_port = origin_host.partition(":")
+            if h_port == o_port and h_only in ("localhost", "127.0.0.1") and o_only in ("localhost", "127.0.0.1"):
+                return True
+            return False
+        except Exception:
+            return False
+
+    def _send_security_headers(self, allow_same_origin_frame=False):
+        for k, v in SECURITY_HEADERS_BASE:
+            self.send_header(k, v)
+        if allow_same_origin_frame:
+            self.send_header("X-Frame-Options", "SAMEORIGIN")
+            self.send_header("Content-Security-Policy", CSP_DEFAULT.replace("frame-ancestors 'none'", "frame-ancestors 'self'"))
+        else:
+            self.send_header("X-Frame-Options", "DENY")
+            self.send_header("Content-Security-Policy", CSP_DEFAULT)
+
+    def _send_bytes(self, code, data, ctype, cache="no-store", extra_headers=None, allow_same_origin_frame=False):
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", cache)
+        self._send_security_headers(allow_same_origin_frame=allow_same_origin_frame)
+        if extra_headers:
+            for k, v in extra_headers:
+                self.send_header(k, v)
         self.end_headers()
         self.wfile.write(data)
 
-    def _send_json(self, code, obj):
-        self._send_bytes(code, json.dumps(obj, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
+    def _send_json(self, code, obj, extra_headers=None):
+        self._send_bytes(
+            code,
+            json.dumps(obj, ensure_ascii=False).encode("utf-8"),
+            "application/json; charset=utf-8",
+            cache="no-store",
+            extra_headers=extra_headers,
+        )
 
     def _read_json(self):
         try:
@@ -2309,8 +4199,122 @@ class HubHandler(BaseHTTPRequestHandler):
         except Exception:
             return {}
 
+    def _session_cookie_header(self, token, max_age):
+        parts = [
+            f"{SESSION_COOKIE_NAME}={token}",
+            "Path=/",
+            "HttpOnly",
+            "SameSite=Strict",
+            f"Max-Age={int(max_age)}",
+        ]
+        if self._is_https():
+            parts.append("Secure")
+        return ("Set-Cookie", "; ".join(parts))
+
+    def _require_auth(self):
+        sess = self._current_session()
+        if not sess:
+            self._send_json(401, {
+                "ok": False,
+                "error": "Authentication required.",
+                "setup_required": not auth_is_configured(),
+            })
+            return None
+        return sess
+
+    def _require_auth_and_csrf(self):
+        if not self._validate_origin_host():
+            audit_log(self._client_ip(), "origin_check", self.path, "denied", self.headers.get("Origin", ""))
+            self._send_json(403, {"ok": False, "error": "Origin validation failed."})
+            return None
+        sess = self._require_auth()
+        if not sess:
+            return None
+        csrf_hdr = (self.headers.get("X-CSRF-Token") or "").strip()
+        if not csrf_hdr or not hmac.compare_digest(csrf_hdr, sess["csrf"]):
+            audit_log(self._client_ip(), "csrf_check", self.path, "denied", "Missing or invalid CSRF token")
+            self._send_json(403, {"ok": False, "error": "Invalid or missing CSRF token."})
+            return None
+        return sess
+
+    def _proxy_terminal(self):
+        sess = self._require_auth()
+        if not sess:
+            return
+        tport = TERMINAL_MGR.get_port()
+        if not tport:
+            self._send_bytes(503, b"Opt-in terminal is disabled or not running.", "text/plain; charset=utf-8", allow_same_origin_frame=True)
+            return
+        TERMINAL_MGR.touch()
+        sub_path = self.path[len("/terminal"):] or "/"
+        if not sub_path.startswith("/"):
+            sub_path = "/" + sub_path
+
+        upgrade = (self.headers.get("Upgrade") or "").strip().lower()
+        if upgrade == "websocket":
+            try:
+                upstream = socket.create_connection(("127.0.0.1", tport), timeout=5.0)
+            except Exception:
+                self._send_bytes(502, b"Terminal backend unavailable.", "text/plain; charset=utf-8")
+                return
+            try:
+                req_lines = [f"{self.command} {sub_path} HTTP/1.1"]
+                for k, v in self.headers.items():
+                    kl = k.lower()
+                    if kl == "host":
+                        req_lines.append(f"Host: 127.0.0.1:{tport}")
+                    elif kl == "origin":
+                        req_lines.append(f"Origin: http://127.0.0.1:{tport}")
+                    elif kl != "cookie":
+                        req_lines.append(f"{k}: {v}")
+                raw_req = ("\r\n".join(req_lines) + "\r\n\r\n").encode("latin-1", errors="ignore")
+                upstream.sendall(raw_req)
+                client_sock = self.connection
+                client_sock.setblocking(False)
+                upstream.setblocking(False)
+                while True:
+                    rlist, _, _ = select.select([client_sock, upstream], [], [], 30.0)
+                    if not rlist:
+                        if not TERMINAL_MGR.is_running():
+                            break
+                        continue
+                    for s in rlist:
+                        try:
+                            chunk = s.recv(16384)
+                        except BlockingIOError:
+                            continue
+                        if not chunk:
+                            return
+                        TERMINAL_MGR.touch()
+                        target = upstream if s is client_sock else client_sock
+                        target.sendall(chunk)
+            except Exception:
+                pass
+            finally:
+                try:
+                    upstream.close()
+                except Exception:
+                    pass
+                self.close_connection = True
+            return
+
+        conn = http.client.HTTPConnection("127.0.0.1", tport, timeout=5.0)
+        try:
+            fwd_headers = {k: v for k, v in self.headers.items() if k.lower() not in ("host", "cookie", "connection")}
+            conn.request("GET", sub_path, headers=fwd_headers)
+            resp = conn.getresponse()
+            body = resp.read()
+            ctype = resp.getheader("Content-Type") or "application/octet-stream"
+            self._send_bytes(resp.status, body, ctype, cache="no-store", allow_same_origin_frame=True)
+        except Exception:
+            self._send_bytes(502, b"Terminal backend unavailable.", "text/plain; charset=utf-8", allow_same_origin_frame=True)
+        finally:
+            conn.close()
+
     def do_GET(self):
-        path = self.path.split("?", 1)[0]
+        parsed = urllib.parse.urlsplit(self.path)
+        path = parsed.path
+        qs = urllib.parse.parse_qs(parsed.query)
 
         if path in ("/", "/index.html"):
             fp = os.path.join(STATIC, "index.html")
@@ -2327,7 +4331,7 @@ class HubHandler(BaseHTTPRequestHandler):
             manifest = {
                 "name": title,
                 "short_name": title[:20],
-                "description": "Universelles lokales Kontrollzentrum fuer KI-Werkzeuge",
+                "description": "Universal local cockpit for AI tools and workstation management",
                 "start_url": "/",
                 "scope": "/",
                 "display": "standalone",
@@ -2344,7 +4348,10 @@ class HubHandler(BaseHTTPRequestHandler):
 
         if path == "/sw.js":
             sw_fp = os.path.join(STATIC, "sw.js")
-            sw_data = open(sw_fp, "rb").read() if os.path.exists(sw_fp) else SW_JS.encode("utf-8")
+            sw_data = SW_JS.encode("utf-8")
+            if os.path.exists(sw_fp):
+                with open(sw_fp, "rb") as _swf:
+                    sw_data = _swf.read()
             self._send_bytes(200, sw_data, "application/javascript; charset=utf-8", cache="no-store, no-cache, must-revalidate")
             return
 
@@ -2359,37 +4366,324 @@ class HubHandler(BaseHTTPRequestHandler):
             self._send_bytes(404, b"Not found", "text/plain")
             return
 
-        if path == "/api/status":
-            self._send_json(200, build_status(port=self.server.server_port))
-            return
-
-        if path == "/api/config":
-            with CFG_LOCK:
-                cfg_copy = json.loads(json.dumps(CFG))
+        if path == "/api/health":
+            sess = self._current_session()
             self._send_json(200, {
-                "config": cfg_copy,
-                "config_file": os.path.basename(CONFIG_PATH),
-                "has_local_config": os.path.exists(CONFIG_PATH),
+                "ok": True,
+                "version": APP_VERSION,
+                "auth_required": True,
+                "setup_required": not auth_is_configured(),
+                "authenticated": bool(sess),
             })
             return
 
-        if path == "/api/discover":
-            self._send_json(200, discover_system())
+        if path == "/api/auth/status":
+            sess = self._current_session()
+            self._send_json(200, {
+                "version": APP_VERSION,
+                "auth_required": True,
+                "setup_required": not auth_is_configured(),
+                "authenticated": bool(sess),
+                "csrf_token": sess["csrf"] if sess else None,
+                "bind_is_lan": not _is_loopback_bind(_SERVER_BIND),
+            })
             return
 
-        if path == "/api/network":
-            self._send_json(200, get_network_info(self.server.server_port))
+        if path == "/terminal" or path.startswith("/terminal/"):
+            self._proxy_terminal()
             return
-        if path == "/api/diagnostics":
-            self._send_json(200, build_diagnostics())
-            return
+
+        if path.startswith("/api/"):
+            sess = self._require_auth()
+            if not sess:
+                return
+
+            if path == "/api/status":
+                self._send_json(200, build_status(port=self.server.server_port))
+                return
+
+            if path == "/api/config":
+                with CFG_LOCK:
+                    cfg_copy = json.loads(json.dumps(CFG))
+                self._send_json(200, {
+                    "config": cfg_copy,
+                    "config_file": os.path.basename(CONFIG_PATH),
+                    "has_local_config": os.path.exists(CONFIG_PATH),
+                })
+                return
+
+            if path == "/api/discover":
+                self._send_json(200, discover_system())
+                return
+
+            if path == "/api/network":
+                self._send_json(200, get_network_info(self.server.server_port))
+                return
+
+            if path == "/api/diagnostics":
+                self._send_json(200, build_diagnostics())
+                return
+
+            if path == "/api/files":
+                root_param = (qs.get("root") or [""])[0].strip()
+                rel_param = (qs.get("path") or [""])[0]
+                if root_param == "":
+                    with CFG_LOCK:
+                        allow_w = bool((CFG.get("security") or {}).get("allow_writes", False))
+                        max_mb = int((CFG.get("security") or {}).get("max_upload_mb", 25) or 25)
+                    self._send_json(200, {"ok": True, "roots": _get_allowed_dirs(), "allow_writes": allow_w, "max_upload_mb": max_mb})
+                    return
+                data, err = list_safe_directory(root_param, rel_param)
+                if err:
+                    code = 403 if ("denied" in err.lower() or "blocked" in err.lower() or "traversal" in err.lower() or "whitelisted" in err.lower() or "outside" in err.lower()) else 400
+                    audit_log(self._client_ip(), "file_list", f"root={root_param}:{rel_param}", "denied" if code == 403 else "error", err)
+                    self._send_json(code, {"ok": False, "error": err})
+                    return
+                self._send_json(200, {"ok": True, **data})
+                return
+
+            if path == "/api/files/content":
+                root_param = (qs.get("root") or [""])[0].strip()
+                rel_param = (qs.get("path") or [""])[0]
+                data, err = read_safe_file_preview(root_param, rel_param)
+                if err:
+                    code = 403 if ("denied" in err.lower() or "blocked" in err.lower() or "traversal" in err.lower() or "whitelisted" in err.lower() or "outside" in err.lower()) else 404
+                    audit_log(self._client_ip(), "file_read", f"root={root_param}:{rel_param}", "denied" if code == 403 else "error", err)
+                    self._send_json(code, {"ok": False, "error": err})
+                    return
+                self._send_json(200, {"ok": True, **data})
+                return
+
+            if path == "/api/files/download":
+                root_param = (qs.get("root") or [""])[0].strip()
+                rel_param = (qs.get("path") or [""])[0]
+                _, target_real, err = _resolve_safe_file_path(root_param, rel_param)
+                if err:
+                    audit_log(self._client_ip(), "file_download", f"root={root_param}:{rel_param}", "denied", err)
+                    self._send_json(403, {"ok": False, "error": err})
+                    return
+                if not os.path.isfile(target_real):
+                    self._send_json(404, {"ok": False, "error": "File not found."})
+                    return
+                if os.path.getsize(target_real) > FILE_DOWNLOAD_MAX_BYTES:
+                    self._send_json(413, {"ok": False, "error": "File exceeds 20 MB download limit."})
+                    return
+                fname = re.sub(r'[^A-Za-z0-9._-]', '_', os.path.basename(target_real))
+                ctype = mimetypes.guess_type(target_real)[0] or "application/octet-stream"
+                with open(target_real, "rb") as f:
+                    data = f.read()
+                audit_log(self._client_ip(), "file_download", rel_param, "ok", f"{len(data)} bytes")
+                self._send_bytes(200, data, ctype, cache="no-store", extra_headers=[("Content-Disposition", f'attachment; filename="{fname}"')])
+                return
+
+            if path == "/api/logs":
+                src_param = (qs.get("source") or [""])[0].strip()
+                lines_param = (qs.get("lines") or ["100"])[0]
+                if not src_param:
+                    self._send_json(200, {"ok": True, "sources": list_whitelisted_log_sources()})
+                    return
+                data, err = read_whitelisted_logs(src_param, lines=lines_param)
+                if err:
+                    audit_log(self._client_ip(), "logs_read", src_param, "denied", err)
+                    self._send_json(403, {"ok": False, "error": err})
+                    return
+                self._send_json(200, {"ok": True, **data})
+                return
+
+            if path == "/api/actions":
+                self._send_json(200, {"ok": True, **list_quick_actions()})
+                return
+
+            if path == "/api/audit":
+                limit_param = (qs.get("limit") or ["100"])[0]
+                self._send_json(200, {"ok": True, "entries": read_audit_log(limit=limit_param)})
+                return
+
+            if path == "/api/terminal/status":
+                self._send_json(200, {"ok": True, **TERMINAL_MGR.status()})
+                return
+            if path == "/api/remote-access":
+                self._send_json(200, detect_remote_access(_SERVER_PORT))
+                return
+            if path == "/api/telemetry/history":
+                pts = int((qs.get("points") or ["1440"])[0] or 1440)
+                samples = TELEMETRY_HISTORY.get_samples(limit=pts)
+                self._send_json(200, {"ok": True, "interval_s": TELEMETRY_HISTORY.interval_s, "max_samples": TELEMETRY_HISTORY.maxlen, "count": len(samples), "samples": samples})
+                return
+            if path == "/api/models":
+                self._send_json(200, discover_local_models())
+                return
+            if path == "/api/alerts":
+                with CFG_LOCK:
+                    al_cfg = dict(CFG.get("alerts") or {})
+                self._send_json(200, {
+                    "ok": True,
+                    "enabled": bool(al_cfg.get("enabled", True)),
+                    "thresholds": {"gpu_temp_c": al_cfg.get("gpu_temp_c", 82), "disk_percent": al_cfg.get("disk_percent", 85)},
+                    "alerts": evaluate_alerts(dispatch_webhook=False),
+                })
+                return
+            if path == "/api/report":
+                rep = build_anonymized_report()
+                if (qs.get("download") or ["0"])[0] in ("1", "true", "yes"):
+                    self._send_bytes(
+                        200,
+                        rep["report"].encode("utf-8"),
+                        "text/markdown; charset=utf-8",
+                        extra_headers=[("Content-Disposition", f'attachment; filename="{rep["filename"]}"')],
+                    )
+                    return
+                self._send_json(200, rep)
+                return
+            if path == "/api/schedule":
+                self._send_json(200, get_schedule_status())
+                return
 
         self._send_json(404, {"error": "Not found"})
 
     def do_POST(self):
         global CFG
-        path = self.path.split("?", 1)[0]
+        parsed = urllib.parse.urlparse(self.path)
+        path = parsed.path
+        qs = urllib.parse.parse_qs(parsed.query)
+        client_ip = self._client_ip()
+
+        if path == "/api/files/upload":
+            sess = self._require_auth_and_csrf()
+            if not sess:
+                return
+            try:
+                clen = int(self.headers.get("Content-Length", "0"))
+            except Exception:
+                clen = 0
+            cap = _max_upload_bytes()
+            if clen <= 0:
+                self._send_json(400, {"ok": False, "error": "Empty upload body."})
+                return
+            if clen > cap + 65536:
+                audit_log(client_ip, "file_upload", "upload", "denied", f"Content-Length {clen} > cap {cap}")
+                self._send_json(413, {"ok": False, "error": f"Upload exceeds maximum size ({cap // (1024*1024)} MB)."})
+                return
+            raw_body = self.rfile.read(clen)
+            ctype = self.headers.get("Content-Type") or ""
+            if "multipart/form-data" in ctype.lower():
+                fields, fname, fbytes = _parse_multipart_form(raw_body, ctype)
+                if fbytes is None or not fname:
+                    self._send_json(400, {"ok": False, "error": "Missing file field in multipart upload."})
+                    return
+                root_id = fields.get("root", (qs.get("root") or ["0"])[0])
+                rel_dir = fields.get("path", (qs.get("path") or [""])[0])
+                code, payload = save_uploaded_file(root_id, rel_dir, fname, fbytes, client_ip)
+                self._send_json(code, payload)
+                return
+            if "application/json" in ctype.lower():
+                try:
+                    j = json.loads(raw_body.decode("utf-8"))
+                except Exception:
+                    self._send_json(400, {"ok": False, "error": "Invalid JSON upload."})
+                    return
+                import base64
+                fname = j.get("filename") or ""
+                if "content_base64" in j:
+                    try:
+                        fbytes = base64.b64decode(str(j["content_base64"]))
+                    except Exception:
+                        self._send_json(400, {"ok": False, "error": "Invalid base64 data."})
+                        return
+                else:
+                    fbytes = str(j.get("content") or "").encode("utf-8")
+                code, payload = save_uploaded_file(j.get("root", 0), j.get("path", ""), fname, fbytes, client_ip)
+                self._send_json(code, payload)
+                return
+            fname = (qs.get("filename") or [""])[0]
+            root_id = (qs.get("root") or ["0"])[0]
+            rel_dir = (qs.get("path") or [""])[0]
+            code, payload = save_uploaded_file(root_id, rel_dir, fname, raw_body, client_ip)
+            self._send_json(code, payload)
+            return
+
         body = self._read_json()
+
+        if path == "/api/auth/setup":
+            if not self._validate_origin_host():
+                self._send_json(403, {"ok": False, "error": "Origin validation failed."})
+                return
+            if auth_is_configured():
+                self._send_json(409, {"ok": False, "error": "Hub password is already configured."})
+                return
+            pw = str(body.get("password") or "")
+            try:
+                set_hub_password(pw)
+            except ValueError as e:
+                self._send_json(400, {"ok": False, "error": str(e)})
+                return
+            token, csrf, ttl = create_session(client_ip)
+            audit_log(client_ip, "auth_setup", "hub-auth", "ok", "Initial password configured")
+            self._send_json(200, {"ok": True, "csrf_token": csrf}, extra_headers=[self._session_cookie_header(token, ttl)])
+            return
+
+        if path == "/api/auth/login":
+            if not self._validate_origin_host():
+                self._send_json(403, {"ok": False, "error": "Origin validation failed."})
+                return
+            if not auth_is_configured():
+                self._send_json(400, {"ok": False, "error": "Initial password setup required.", "setup_required": True})
+                return
+            allowed, retry_after = check_login_rate_limit(client_ip)
+            if not allowed:
+                audit_log(client_ip, "auth_login", "hub-auth", "denied", f"Rate limited ({retry_after}s)")
+                self._send_json(
+                    429,
+                    {"ok": False, "error": "Too many failed login attempts.", "retry_after_s": retry_after},
+                    extra_headers=[("Retry-After", str(retry_after))],
+                )
+                return
+            pw = str(body.get("password") or "")
+            if not verify_hub_password(pw):
+                record_login_failure(client_ip)
+                allowed_after, retry_after2 = check_login_rate_limit(client_ip)
+                audit_log(client_ip, "auth_login", "hub-auth", "denied", "Invalid password")
+                if not allowed_after:
+                    self._send_json(
+                        429,
+                        {"ok": False, "error": "Too many failed login attempts.", "retry_after_s": retry_after2},
+                        extra_headers=[("Retry-After", str(retry_after2))],
+                    )
+                    return
+                self._send_json(401, {"ok": False, "error": "Invalid password."})
+                return
+            clear_login_failures(client_ip)
+            token, csrf, ttl = create_session(client_ip)
+            audit_log(client_ip, "auth_login", "hub-auth", "ok", "Session created")
+            self._send_json(200, {"ok": True, "csrf_token": csrf}, extra_headers=[self._session_cookie_header(token, ttl)])
+            return
+
+        sess = self._require_auth_and_csrf()
+        if not sess:
+            return
+
+        if path == "/api/auth/logout":
+            tok = self._get_cookie(SESSION_COOKIE_NAME)
+            delete_session(tok)
+            audit_log(client_ip, "auth_logout", "hub-auth", "ok", "Session cleared")
+            self._send_json(200, {"ok": True}, extra_headers=[self._session_cookie_header("", 0)])
+            return
+
+        if path == "/api/auth/password":
+            cur_pw = str(body.get("current_password") or "")
+            new_pw = str(body.get("new_password") or "")
+            if not verify_hub_password(cur_pw):
+                audit_log(client_ip, "auth_password_change", "hub-auth", "denied", "Current password mismatch")
+                self._send_json(401, {"ok": False, "error": "Current password is incorrect."})
+                return
+            try:
+                set_hub_password(new_pw)
+            except ValueError as e:
+                self._send_json(400, {"ok": False, "error": str(e)})
+                return
+            audit_log(client_ip, "auth_password_change", "hub-auth", "ok", "Password updated")
+            self._send_json(200, {"ok": True})
+            return
 
         if path == "/api/config":
             try:
@@ -2397,6 +4691,7 @@ class HubHandler(BaseHTTPRequestHandler):
                 saved = save_config(incoming)
                 with CFG_LOCK:
                     CFG = saved
+                audit_log(client_ip, "config_save", os.path.basename(CONFIG_PATH), "ok", "Config updated")
                 self._send_json(200, {"ok": True, "config": saved})
             except Exception as e:
                 self._send_json(400, {"ok": False, "error": str(e)})
@@ -2432,6 +4727,7 @@ class HubHandler(BaseHTTPRequestHandler):
                 saved = save_config(current)
                 with CFG_LOCK:
                     CFG = saved
+                audit_log(client_ip, "discover_apply", f"merge={merge}", "ok", f"{len(saved.get('services', []))} services")
                 self._send_json(200, {"ok": True, "config": saved})
             except Exception as e:
                 self._send_json(400, {"ok": False, "error": str(e)})
@@ -2440,9 +4736,10 @@ class HubHandler(BaseHTTPRequestHandler):
         if path in ("/api/profile/switch", "/api/mode"):
             pid = str(body.get("id") or body.get("mode") or "").strip()
             if not pid:
-                self._send_json(400, {"ok": False, "error": "Profil-ID fehlt."})
+                self._send_json(400, {"ok": False, "error": "Profile ID missing."})
                 return
             ok, err, out = switch_profile(pid)
+            audit_log(client_ip, "profile_switch", pid, "ok" if ok else "error", (err or out or "")[:180])
             self._send_json(200 if ok else 500, {"ok": ok, "active_profile_id": pid if ok else None, "error": err, "output": out})
             return
 
@@ -2452,24 +4749,88 @@ class HubHandler(BaseHTTPRequestHandler):
                 body.get("message") or body.get("text"),
                 body.get("event") or "manual",
             )
+            audit_log(client_ip, "webhook_send", str(body.get("event") or "manual"), "ok" if ok else "error", str(detail)[:180])
             self._send_json(200 if ok else code, {"ok": ok, "detail": detail})
+            return
+
+        if path == "/api/actions/run":
+            code, payload = execute_quick_action(body.get("action"), body.get("target"), client_ip)
+            self._send_json(code, payload)
+            return
+
+        if path == "/api/terminal/start":
+            ok, err, st = TERMINAL_MGR.start(client_ip=client_ip)
+            self._send_json(200 if ok else 400, {"ok": ok, "error": err, **st})
+            return
+
+        if path == "/api/terminal/stop":
+            st = TERMINAL_MGR.stop(client_ip=client_ip, reason="manual")
+            self._send_json(200, {"ok": True, **st})
+            return
+
+        if path == "/api/files/save":
+            code, payload = save_edited_file(body.get("root", 0), body.get("path", ""), body.get("content", ""), client_ip)
+            self._send_json(code, payload)
+            return
+
+        if path == "/api/schedule":
+            code, payload = update_schedule(body, client_ip)
+            self._send_json(code, payload)
             return
 
         self._send_json(404, {"error": "Not found"})
 
+    def do_PUT(self):
+        sess = self._require_auth_and_csrf()
+        if not sess:
+            return
+        self._send_json(405, {"ok": False, "error": "Method not allowed."})
+
+    def do_DELETE(self):
+        sess = self._require_auth_and_csrf()
+        if not sess:
+            return
+        self._send_json(405, {"ok": False, "error": "Method not allowed."})
+
 
 def main():
-    port = int(os.environ.get("HUB_PORT", CFG.get("port", 3090)))
-    bind = os.environ.get("HUB_BIND", CFG.get("bind", "0.0.0.0"))
-    global _SERVER_PORT
+    parser = argparse.ArgumentParser(description=f"Kallubi AI Hub v{APP_VERSION} (Universal)")
+    parser.add_argument("--host", dest="host", default="", help="Bind address (default: 127.0.0.1)")
+    parser.add_argument("--port", dest="port", type=int, default=0, help="Listen port (default: 3090)")
+    parser.add_argument("--set-password", action="store_true", help="Interactively set or reset the Hub password and exit")
+    args, _ = parser.parse_known_args()
+
+    if args.set_password:
+        pw1 = getpass.getpass("New Hub password (min 8 chars): ")
+        pw2 = getpass.getpass("Confirm Hub password: ")
+        if pw1 != pw2:
+            print("Passwords do not match.", file=sys.stderr)
+            sys.exit(1)
+        try:
+            set_hub_password(pw1)
+        except ValueError as e:
+            print(f"Error: {e}", file=sys.stderr)
+            sys.exit(1)
+        print(f"Hub password saved securely to {AUTH_PATH} (chmod 600).")
+        return
+
+    port = args.port or int(os.environ.get("HUB_PORT", CFG.get("port", 3090)))
+    bind = args.host or os.environ.get("HUB_BIND", CFG.get("bind", "127.0.0.1"))
+    global _SERVER_PORT, _SERVER_BIND
     _SERVER_PORT = port
+    _SERVER_BIND = bind
+    bg_thread = threading.Thread(target=_background_worker_loop, daemon=True, name="kallubi-bg")
+    bg_thread.start()
     srv = ThreadingHTTPServer((bind, port), HubHandler)
-    print(f"Kallubi AI Hub v{APP_VERSION} (Universal) listening on http://{bind}:{port}  |  LAN: {get_network_info(port)['lan_url']}", flush=True)
+    lan_note = f"  |  LAN: {get_network_info(port)['lan_url']}" if not _is_loopback_bind(bind) else "  |  Local-only (safe default)"
+    print(f"Kallubi AI Hub v{APP_VERSION} (Universal) listening on http://{bind}:{port}{lan_note}", flush=True)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
+        _BG_STOP.set()
+        TERMINAL_MGR.stop(client_ip="system", reason="shutdown")
         srv.server_close()
 
 

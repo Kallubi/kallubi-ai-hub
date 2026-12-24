@@ -4,7 +4,7 @@
   "badge": "",
   "hardware_label": "auto",
   "port": 3090,
-  "bind": "0.0.0.0",
+  "bind": "127.0.0.1",
   "show_mode_switcher": false,
   "proxy_port_map": {},
   "services": [
@@ -90,5 +90,31 @@
   "support": {
     "enabled": true,
     "bsv_address": "1GfSE7sTKV5Z5h41fDkWTyVrKtwrzLrqsZ"
+  },
+  "security": {
+    "allowed_dirs": [],
+    "allowed_log_units": [],
+    "terminal_enabled": false,
+    "terminal_idle_timeout_s": 900,
+    "session_ttl_s": 86400,
+    "allow_writes": false,
+    "writable_dirs": [],
+    "max_upload_mb": 25
+  },
+  "models": {
+    "model_dirs": []
+  },
+  "alerts": {
+    "enabled": true,
+    "gpu_temp_c": 82,
+    "disk_percent": 85,
+    "webhook_url": "",
+    "cooldown_s": 300
+  },
+  "schedule": {
+    "enabled": false,
+    "quiet_start": "23:00",
+    "quiet_end": "07:00",
+    "services": []
   }
 }

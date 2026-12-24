@@ -2,7 +2,7 @@
 setlocal
 chcp 65001 >nul
 cd /d "%~dp0"
-title Kallubi AI Hub v1.0.0
+title Kallubi AI Hub v1.1.0
 set "PORT=%HUB_PORT%"
 if "%PORT%"=="" set "PORT=3090"
 
@@ -35,7 +35,7 @@ pause
 exit /b 1
 
 :found_py
-echo Starte Kallubi AI Hub v1.0.0 auf http://127.0.0.1:%PORT% ...
+echo Starte Kallubi AI Hub v1.1.0 auf http://127.0.0.1:%PORT% ...
 start "" /b cmd /c "timeout /t 2 /nobreak >nul & start "" http://127.0.0.1:%PORT%"
 %PYCMD% hub_server.py
 echo.

@@ -1,12 +1,27 @@
-# Kallubi AI Hub v1.0.0 (Universal)
+# Kallubi AI Hub v1.2.0 (Universal)
 
-A fast, zero-dependency local AI workstation cockpit for **Linux, Windows, and macOS** — plus instant **Phone & Tablet PWA** access via local QR code.
+A fast, secure, zero-dependency local AI & workstation cockpit for **Linux, Windows, and macOS** — plus instant **Phone & Tablet PWA** access via local QR code.
 
 - **100% Local & Private:** No cloud, no account, no external CDN, no telemetry sent outside your machine.
 - **Zero Dependencies:** Pure Python 3.9+ standard library only (`hub_server.py`). No `pip install`, no Node.js, no build step.
+- **Built-In Security Layer (New in v1.1.0):** Mandatory first-run password setup with PBKDF2-HMAC-SHA256 (`hub-auth.json`, `chmod 600`), `HttpOnly; SameSite=Strict` sessions, CSRF token protection, per-IP brute-force rate limiting (HTTP 429), strict `Origin`/`Host` checks, and hardened security headers (`CSP`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`).
+- **Safe Default Binding:** Listens on `127.0.0.1:3090` by default — nothing is exposed on your network unless you explicitly enable LAN or VPN binding.
+- **Read-Only File & Log Viewer:** Browse explicitly whitelisted folders and view inline previews/downloads directly in the app. Sensitive paths (`.env`, `*.key`, `*.pem`, `.ssh`, `.git`, `hub-auth.json`) and symlink/path traversals are always blocked. Inspect whitelisted systemd/Docker/audit logs inline without terminal commands.
+- **1-Click Quick Actions & Audit Log:** Strictly whitelisted actions (Refresh Hardware, System Check, Service Status, View Logs, Restart Whitelisted Service) — every action is logged in `hub-audit.log`.
+- **Opt-In Web Terminal (`ttyd`):** Disabled by default. When `ttyd` is optionally installed on your system and you explicitly enable it after login, it binds strictly to `127.0.0.1` with single-client mode, idle timeout, and authenticated Hub proxying.
 - **Universal Hardware & Service Discovery:** Automatically detects NVIDIA, AMD, Intel Arc, and Apple Silicon (M1–M4 Unified Memory) as well as Ollama, LM Studio, MLX Server, llama.cpp, vLLM, Open WebUI, ComfyUI, n8n, and Docker containers.
-- **Phone & Tablet PWA:** Click **Phone & Tablet (QR)** inside the hub, scan with your phone or tablet on the same Wi-Fi, and tap *Add to Home Screen*.
+- **10 Languages & Phone/Tablet PWA:** DE, EN, ES, FR, IT, PT, NL, PL, TR, JA.
 - **Open Source:** Licensed under **Apache-2.0**.
+
+## What's New in v1.2.0
+
+- **Private Mobile AirDrop & Safe Mini-Editor (Opt-In):** Upload files up to 25 MB from your phone or desktop (`POST /api/files/upload`) and edit small text/config files inline up to 256 KB (`POST /api/files/save`). Strictly disabled by default (`security.allow_writes: false`), limited to `security.writable_dirs`, and protected by CSRF tokens, atomic writes, path/symlink checks, and a sensitive-file/executable denylist.
+- **Tailscale / WireGuard Remote-Access Card + 1-Click QR Code:** Passively detects active Tailscale or WireGuard tunnels (`GET /api/remote-access`) and renders a local zero-CDN SVG QR code so you can scan once from your phone without open router ports.
+- **24h GPU & System Telemetry History Chart:** Background sampler keeps a 24-hour ring buffer (1,440 samples at 60 s resolution, `GET /api/telemetry/history`) and renders an inline responsive SVG chart for GPU/CPU temperature, power draw, RAM %, and VRAM %.
+- **Local Model & VRAM Compatibility Checker:** Discovers local models from Ollama, configured OpenAI-compatible endpoints, and optional GGUF folders (`GET /api/models`), estimates VRAM requirements, and displays inline badges (`Fits GPU`, `Tight / Partial`, or `CPU / Too Large`). Reads dedicated VRAM for NVIDIA, AMD and Intel Arc GPUs (including the Linux `xe` / `i915` drivers) so large local models are classified against the real GPU memory.
+- **Threshold Alerts (GPU Temp & Disk Usage):** Live warning banner in the Cockpit (`GET /api/alerts`) whenever GPU temperature or disk usage exceeds configurable thresholds, with optional SSRF-validated, cooldown-protected webhook notifications.
+- **1-Click Anonymized Diagnostic Report:** Generates a human-readable Markdown diagnostic snapshot inline (`GET /api/report`, copy or download `.md`) that automatically redacts IPv4/IPv6 addresses, usernames, hostnames, home paths, and tokens.
+- **Power-Saver / Night-Mode Schedule (Opt-In):** Disabled by default (`schedule.enabled: false`). Automatically pauses and resumes strictly whitelisted `systemd` or Docker services during configurable quiet hours (`GET/POST /api/schedule`).
 
 ## 1-Click Quick Start
 
@@ -16,12 +31,33 @@ A fast, zero-dependency local AI workstation cockpit for **Linux, Windows, and m
    - **macOS:** Double-click `start-macos.command`
    - **Linux:** Run `./start-linux.sh`
 3. Your browser opens automatically at `http://127.0.0.1:3090`.
+4. On first launch, choose your Hub password (minimum 8 characters) right in the browser — or set/reset it via CLI:
+   ```bash
+   python3 hub_server.py --set-password
+   ```
 
-## Custom Port / Bind Address
+## LAN & Safe Remote Access (Zero Open Router Ports)
+
+To reach the Hub from your phone or tablet on the same Wi-Fi, start it with an explicit bind address:
 
 ```bash
-HUB_PORT=3090 HUB_BIND=0.0.0.0 python3 hub_server.py
+python3 hub_server.py --host 0.0.0.0 --port 3090
 ```
+Then open `http://YOUR-PC-IP:3090` (or scan the QR code inside the Hub). Authentication is always enforced.
+
+For safe access on the go, **do not open router ports**. Use a private VPN tunnel instead:
+1. Install **Tailscale** or **WireGuard** on your PC and on your phone/tablet.
+2. Start the Hub bound to your VPN interface or `0.0.0.0`:
+   ```bash
+   HUB_BIND=0.0.0.0 HUB_PORT=3090 python3 hub_server.py
+   ```
+3. Open `http://YOUR-PC-IP:3090` over your private VPN tunnel.
+
+## Optional Web Terminal (`ttyd`)
+
+The built-in Terminal tab is **disabled by default** and requires no extra install if you do not need it. If you want an opt-in shell inside the authenticated Hub:
+- **Linux (Debian/Ubuntu):** `sudo apt install ttyd`
+- **macOS (Homebrew):** `brew install ttyd`
 
 ## License
 

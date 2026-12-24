@@ -1,5 +1,5 @@
-/* Kallubi AI Hub v1.0.0 Universal Service Worker */
-const CACHE = 'kallubi-hub-v1';
+/* Kallubi AI Hub v1.1.0 Universal Service Worker */
+const CACHE = 'kallubi-hub-v110';
 const PRECACHE = ['/static/k-logo.png', '/static/qr.js', '/icon-192.png', '/icon-512.png', '/icon.svg'];
 
 self.addEventListener('install', (e) => {
@@ -17,7 +17,7 @@ self.addEventListener('activate', (e) => {
 
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
-  if (e.request.method !== 'GET' || url.pathname.startsWith('/api/')) {
+  if (e.request.method !== 'GET' || url.pathname.startsWith('/api/') || url.pathname.startsWith('/terminal')) {
     return;
   }
   e.respondWith(

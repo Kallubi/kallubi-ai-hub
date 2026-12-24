@@ -8,20 +8,35 @@
   <link rel="manifest" href="/manifest.json">
   <link rel="icon" type="image/png" href="/favicon.png">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-  <link rel="stylesheet" href="/static/flagship-v5.css?v=1.0.0">
-  <script>
-    try {
-      var t = localStorage.getItem('kallubi_hub_theme');
-      if (t === 'light' || t === 'dark') {
-        document.documentElement.dataset.theme = t;
-        var m = document.querySelector('meta[name="theme-color"]');
-        if (m) m.setAttribute('content', t === 'light' ? '#F6F4EE' : '#08080a');
-      }
-    } catch (e) {}
-  </script>
+  <link rel="stylesheet" href="/static/flagship-v5.css?v=1.2.0">
+  <script src="/static/theme-init.js?v=1.2.0"></script>
 </head>
 <body>
   <div class="ambient-light" aria-hidden="true"></div>
+  <!-- ==================== v1.2.0 AUTH OVERLAY (SETUP / LOGIN) ==================== -->
+  <div id="auth-overlay" class="auth-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="auth-title">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <span class="logo-frame"><img src="/static/k-logo.png" alt="Kallubi" width="40" height="40"></span>
+        <div>
+          <h2 id="auth-title" class="auth-title" data-i18n="auth_title_login">Sign In</h2>
+          <p id="auth-sub" class="auth-sub" data-i18n="auth_sub_login">Enter your Hub password to continue.</p>
+        </div>
+      </div>
+      <form id="auth-form" class="auth-form" autocomplete="off">
+        <div class="field">
+          <label class="field-label" for="auth-password" data-i18n="auth_password_label">Password</label>
+          <input id="auth-password" class="input" type="password" minlength="8" required autocomplete="current-password">
+        </div>
+        <div id="auth-confirm-wrap" class="field hidden">
+          <label class="field-label" for="auth-password-confirm" data-i18n="auth_password_confirm">Confirm Password</label>
+          <input id="auth-password-confirm" class="input" type="password" minlength="8" autocomplete="new-password">
+        </div>
+        <div id="auth-error" class="auth-error hidden" role="alert"></div>
+        <button id="auth-submit-btn" class="btn btn-primary auth-submit" type="submit" data-i18n="auth_btn_login">Unlock</button>
+      </form>
+    </div>
+  </div>
 
   <!-- Mobile Topbar (<= 900px) -->
   <header class="mobile-topbar">
@@ -64,6 +79,18 @@
         <button id="tab-btn-cockpit" class="nav-item tab-btn active" role="tab" aria-selected="true" aria-controls="panel-cockpit" data-tab="cockpit" type="button">
           <svg class="ic" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
           <span data-i18n="nav_cockpit">Cockpit</span>
+        </button>
+        <button id="tab-btn-files" class="nav-item tab-btn" role="tab" aria-selected="false" aria-controls="panel-files" data-tab="files" type="button">
+          <svg class="ic" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>
+          <span data-i18n="nav_files">Files &amp; Logs</span>
+        </button>
+        <button id="tab-btn-actions" class="nav-item tab-btn" role="tab" aria-selected="false" aria-controls="panel-actions" data-tab="actions" type="button">
+          <svg class="ic" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+          <span data-i18n="nav_actions">Quick Actions</span>
+        </button>
+        <button id="tab-btn-terminal" class="nav-item tab-btn" role="tab" aria-selected="false" aria-controls="panel-terminal" data-tab="terminal" type="button">
+          <svg class="ic" viewBox="0 0 24 24"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+          <span data-i18n="nav_terminal">Terminal</span>
         </button>
         <button id="tab-btn-webhook" class="nav-item tab-btn hidden" role="tab" aria-selected="false" aria-controls="panel-webhook" data-tab="webhook" type="button">
           <svg class="ic" viewBox="0 0 24 24"><path d="M22 2 11 13"/><path d="m22 2-7 20-4-9-9-4Z"/></svg>
@@ -114,6 +141,10 @@
           </select>
         </div>
 
+        <button id="btn-logout" class="support-link logout-link hidden" type="button">
+          <svg class="ic-xs" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+          <span data-i18n="nav_logout">Sign Out</span>
+        </button>
         <button id="btn-open-support" class="support-link" type="button">
           <svg class="ic-xs" viewBox="0 0 24 24"><path d="M12 21s-7-4.4-9.5-9A5.5 5.5 0 0 1 12 6a5.5 5.5 0 0 1 9.5 6C19 16.6 12 21 12 21Z"/></svg>
           <span data-i18n="support_btn">Kallubi unterstützen (BSV)</span>
@@ -167,6 +198,10 @@
             </button>
           </div>
         </header>
+
+
+        <!-- Live Hardware Threshold Alerts Banner (v1.2.0) -->
+        <div id="alerts-banner" class="alerts-banner hidden" role="alert"></div>
 
         <!-- Empty-state onboarding card (only when 0 services configured) -->
         <section id="onboarding-card" class="card onboarding-card hidden">
@@ -239,7 +274,7 @@
             </div>
           </div>
 
-          <!-- Resource Bars Grid: VRAM (opt), RAM, CPU, System-SSD (/), Data-SSD (/var/models2) -->
+          <!-- Resource Bars Grid: VRAM (opt), RAM, CPU, System-SSD (/), Data-SSD (/data) -->
           <div id="gauges-row" class="metrics-grid">
             <div id="gauge-card-vram" class="metric-card hidden">
               <div class="metric-head">
@@ -279,12 +314,30 @@
 
             <div id="gauge-card-data-disk" class="metric-card">
               <div class="metric-head">
-                <span class="metric-label"><span data-i18n="gauge_data_disk">Daten-SSD</span> <code class="mount-tag">/var/models2</code></span>
+                <span class="metric-label"><span data-i18n="gauge_data_disk">Daten-SSD</span> <code class="mount-tag">/data</code></span>
                 <span id="pct-data-disk" class="metric-pct">—</span>
               </div>
               <div class="metric-bar"><span id="bar-data-disk" class="metric-fill"></span></div>
               <div id="sub-data-disk" class="metric-sub">—</div>
             </div>
+          </div>
+
+          <!-- 24h Telemetry History Chart (v1.2.0) -->
+          <div class="card history-card">
+            <div class="card-head">
+              <div>
+                <h3 class="card-title" data-i18n="history_title">24h Telemetry History</h3>
+                <p class="card-sub" data-i18n="history_sub">GPU/CPU temperature, power draw, RAM &amp; VRAM over time</p>
+              </div>
+              <div class="history-legend">
+                <span class="leg-item leg-gpu"><i class="leg-dot"></i><span data-i18n="history_gpu_temp">GPU °C</span></span>
+                <span class="leg-item leg-cpu"><i class="leg-dot"></i><span data-i18n="history_cpu_temp">CPU °C</span></span>
+                <span class="leg-item leg-ram"><i class="leg-dot"></i><span data-i18n="history_ram_pct">RAM %</span></span>
+                <span class="leg-item leg-vram"><i class="leg-dot"></i><span data-i18n="history_vram_pct">VRAM %</span></span>
+                <span id="history-sample-count" class="count-pill">0</span>
+              </div>
+            </div>
+            <div id="telemetry-chart-wrap" class="telemetry-chart-wrap" aria-label="24h Telemetry Chart"></div>
           </div>
         </section>
 
@@ -318,9 +371,216 @@
             <div id="services-list" class="services-list"></div>
           </div>
         </section>
+        <!-- ==================== MODELS & REMOTE ACCESS (v1.2.0) ==================== -->
+        <section class="section-block v12-cockpit-grid" aria-label="Models and Remote Access">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h2 class="card-title" data-i18n="models_title">Local Models &amp; VRAM Check</h2>
+                <p class="card-sub" data-i18n="models_sub">Discovered Ollama, OpenAI-API &amp; GGUF models compared against your GPU VRAM</p>
+              </div>
+              <div class="card-head-actions">
+                <span id="models-vram-pill" class="count-pill">VRAM —</span>
+                <button id="btn-models-refresh" class="btn-subtle btn-sm" type="button" data-i18n="btn_refresh">Refresh</button>
+              </div>
+            </div>
+            <div id="models-list" class="models-list"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h2 class="card-title" data-i18n="remote_title">Remote Access (Tailscale / WireGuard)</h2>
+                <p class="card-sub" data-i18n="remote_sub">Scan once on your phone to open the Hub securely without open router ports</p>
+              </div>
+              <button id="btn-remote-refresh" class="btn-subtle btn-sm" type="button" data-i18n="btn_refresh">Refresh</button>
+            </div>
+            <div id="remote-badges" class="remote-badges"></div>
+            <div class="remote-body">
+              <div id="remote-qr-box" class="remote-qr-box"></div>
+              <div class="remote-info">
+                <code id="remote-url-text" class="remote-url-code mono">—</code>
+                <p id="remote-hint-text" class="card-sub" data-i18n="remote_none">No Tailscale or WireGuard tunnel detected — showing local LAN address</p>
+                <div class="v11-row">
+                  <button id="btn-remote-copy" class="btn-subtle btn-sm" type="button" data-i18n="remote_copy_url">Copy URL</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
       </section>
 
     <!-- ==================== TAB 2: OPTIONAL WEBHOOK / ASSISTANT ==================== -->
+    
+      <!-- ==================== TAB: FILES & LOGS (v1.2.0) ==================== -->
+      <section id="panel-files" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-files">
+        <div class="v11-grid">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h3 data-i18n="files_title">Files (Read-Only)</h3>
+                <p class="card-sub" data-i18n="files_sub">Whitelisted folders only. Sensitive files (.env, keys, .git) are always blocked.</p>
+              </div>
+              <div class="v11-row">
+                <span id="files-write-badge" class="count-pill" data-i18n="files_readonly_badge">Read-only</span>
+                <select id="files-root-select" class="input v11-select" aria-label="Folder Root"></select>
+                <button id="btn-files-refresh" class="btn btn-ghost btn-sm" type="button" data-i18n="btn_refresh">Refresh</button>
+              </div>
+            </div>
+            <div id="files-upload-bar" class="upload-dropzone">
+              <span id="files-upload-hint" class="card-sub" data-i18n="files_upload_disabled">Uploads &amp; editing are disabled by default. Enable in Settings → Security.</span>
+              <div id="files-upload-controls" class="v11-row hidden">
+                <input id="files-upload-input" type="file" class="hidden">
+                <button id="btn-files-upload" class="btn-gold-sm" type="button" data-i18n="files_upload_btn">Upload File</button>
+              </div>
+            </div>
+            <div id="files-breadcrumb" class="v11-breadcrumb mono"></div>
+            <div id="files-empty-hint" class="v11-empty hidden" data-i18n="files_no_roots">No folders whitelisted yet. Add an allowed folder in Settings → Security.</div>
+            <div class="v11-split">
+              <div id="files-list" class="file-list"></div>
+              <div class="file-preview-wrap">
+                <div class="file-preview-bar">
+                  <span id="file-preview-name" class="mono">—</span>
+                  <div class="v11-row">
+                    <button id="btn-file-edit" class="btn btn-sm hidden" type="button" data-i18n="files_edit_btn">Edit</button>
+                    <button id="btn-file-save" class="btn-gold-sm hidden" type="button" data-i18n="files_save_btn">Save</button>
+                    <button id="btn-file-cancel" class="btn btn-ghost btn-sm hidden" type="button" data-i18n="files_cancel_btn">Cancel</button>
+                    <a id="file-download-link" class="btn btn-sm hidden" href="#" download data-i18n="files_download">Download</a>
+                  </div>
+                </div>
+                <pre id="file-preview-box" class="code-viewer" data-i18n="files_preview_empty">Select a file to preview it inline.</pre>
+                <textarea id="file-editor-box" class="code-viewer code-editor hidden" spellcheck="false"></textarea>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h3 data-i18n="logs_title">Service &amp; Audit Logs</h3>
+                <p class="card-sub" data-i18n="logs_sub">Inline log viewer with zero terminal commands.</p>
+              </div>
+              <div class="v11-row">
+                <select id="logs-source-select" class="input v11-select" aria-label="Log Source"></select>
+                <select id="logs-lines-select" class="input v11-select-sm" aria-label="Lines">
+                  <option value="50">50</option>
+                  <option value="100" selected>100</option>
+                  <option value="250">250</option>
+                </select>
+                <button id="btn-logs-load" class="btn btn-ghost btn-sm" type="button" data-i18n="logs_refresh">Load Logs</button>
+              </div>
+            </div>
+            <pre id="logs-viewer-box" class="code-viewer code-viewer-tall">—</pre>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB: 1-CLICK QUICK ACTIONS (v1.2.0) ==================== -->
+      <section id="panel-actions" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-actions">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h3 data-i18n="actions_title">1-Click Quick Actions</h3>
+              <p class="card-sub" data-i18n="actions_sub">Strictly whitelisted safe actions with audit logging.</p>
+            </div>
+            <div class="v11-row">
+              <button id="btn-qa-hw" class="btn btn-primary btn-sm" type="button" data-i18n="actions_hw_refresh">Refresh Hardware</button>
+              <button id="btn-qa-diag" class="btn btn-sm" type="button" data-i18n="btn_diagnostics">System Check</button>
+            </div>
+          </div>
+          <div id="qa-services-grid" class="qa-grid"></div>
+          <pre id="qa-result-box" class="code-viewer hidden"></pre>
+        </div>
+
+        <div class="card" style="margin-top:16px">
+          <div class="card-head">
+            <h3 data-i18n="actions_audit_title">Recent Audit Log</h3>
+            <button id="btn-audit-refresh" class="btn btn-ghost btn-sm" type="button" data-i18n="btn_refresh">Refresh</button>
+          </div>
+          <div class="audit-table-wrap">
+            <table class="audit-table">
+              <thead>
+                <tr><th>Time (UTC)</th><th>Action</th><th>Target</th><th>Result</th><th>Detail</th></tr>
+              </thead>
+              <tbody id="audit-tbody"></tbody>
+            </table>
+          </div>
+        
+          <!-- 1-Click Anonymized Diagnostic Report (v1.2.0) -->
+          <div id="report-card" class="card">
+            <div class="card-head">
+              <div>
+                <h3 data-i18n="report_title">1-Click Anonymized Diagnostic Report</h3>
+                <p class="card-sub" data-i18n="report_sub">Redacts IPs, usernames, hostnames and tokens automatically before sharing</p>
+              </div>
+              <div class="v11-row">
+                <button id="btn-report-gen" class="btn-gold-sm" type="button" data-i18n="report_generate">Generate Report</button>
+                <button id="btn-report-copy" class="btn btn-ghost btn-sm" type="button" data-i18n="report_copy">Copy Report</button>
+                <a id="btn-report-dl" class="btn btn-sm" href="/api/report?download=1" download data-i18n="report_download">Download .md</a>
+              </div>
+            </div>
+            <pre id="report-preview-box" class="code-viewer">—</pre>
+          </div>
+
+          <!-- Power-Saver / Night-Mode Schedule (v1.2.0) -->
+          <div id="schedule-card" class="card">
+            <div class="card-head">
+              <div>
+                <h3 data-i18n="sched_title">Power-Saver / Night-Mode Schedule</h3>
+                <p class="card-sub" data-i18n="sched_sub">Automatically pause whitelisted services during quiet hours (opt-in, off by default)</p>
+              </div>
+              <span id="sched-status-pill" class="count-pill" data-i18n="sched_inactive_now">Normal operation</span>
+            </div>
+            <div class="sched-form">
+              <label class="check-inline">
+                <input id="sched-enabled" type="checkbox">
+                <span data-i18n="sched_enable">Enable night-mode schedule</span>
+              </label>
+              <div class="form-grid-2">
+                <div>
+                  <label class="field-label" for="sched-start" data-i18n="sched_start">Pause at (local time)</label>
+                  <input id="sched-start" class="input mono" type="time" value="23:00">
+                </div>
+                <div>
+                  <label class="field-label" for="sched-end" data-i18n="sched_end">Resume at (local time)</label>
+                  <input id="sched-end" class="input mono" type="time" value="07:00">
+                </div>
+              </div>
+              <div>
+                <label class="field-label" data-i18n="sched_services">Whitelisted services to pause</label>
+                <div id="sched-services-list" class="sched-services-list"></div>
+              </div>
+              <div>
+                <button id="btn-sched-save" class="btn-gold-sm" type="button" data-i18n="sched_save">Save Schedule</button>
+              </div>
+            </div>
+          </div>
+</div>
+      </section>
+
+      <!-- ==================== TAB: OPT-IN WEB TERMINAL (v1.2.0) ==================== -->
+      <section id="panel-terminal" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-terminal">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h3 data-i18n="term_title">Opt-In Web Terminal</h3>
+              <p class="card-sub" data-i18n="term_sub">Disabled by default. Runs strictly on 127.0.0.1 behind login &amp; CSRF protection.</p>
+            </div>
+            <span id="term-status-badge" class="meta-pill" data-i18n="term_disabled_badge">Disabled (Default)</span>
+          </div>
+          <div class="v11-row" style="margin:12px 0;gap:10px;flex-wrap:wrap">
+            <button id="btn-term-start" class="btn btn-primary" type="button" data-i18n="term_btn_enable">Enable Terminal</button>
+            <button id="btn-term-stop" class="btn hidden" type="button" data-i18n="term_btn_disable">Stop Terminal</button>
+            <a id="btn-term-open" class="btn hidden" href="/terminal/" target="_blank" rel="noopener" data-i18n="term_btn_open">Open Terminal</a>
+          </div>
+          <div id="term-missing-box" class="v11-notice hidden">
+            <strong data-i18n="term_missing_ttyd">ttyd is not installed on this system.</strong>
+            <div id="term-install-hint" class="mono" style="margin-top:6px" data-i18n="term_install_hint">Optional install (Linux: sudo apt install ttyd · macOS: brew install ttyd).</div>
+          </div>
+          <iframe id="terminal-frame" class="terminal-frame hidden" title="Opt-In Web Terminal"></iframe>
+        </div>
+      </section>
+
     <section id="panel-webhook" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-webhook">
       <div class="webhook-layout">
         <div class="card">
@@ -628,7 +888,37 @@
           <div class="form-grid-2">
             <div>
               <label class="field-label" for="set-host-override" data-i18n="set_host_override">Host / IP-Überschreibung (optional)</label>
-              <input id="set-host-override" class="input mono" type="text" placeholder="Auto (z. B. ai-pc.local)">
+              <input id="set-host-override" class="input mono" type="text" placeholder="Auto (e.g. YOUR-PC-IP)" data-i18n-placeholder="set_host_placeholder">
+            </div>
+            <div class="field" style="grid-column: 1 / -1">
+              <label class="field-label" for="set-allowed-dirs" data-i18n="set_allowed_dirs">Allowed Read-Only Folders (one per line)</label>
+              <textarea id="set-allowed-dirs" class="input mono" rows="3" placeholder="/home/user/projects"></textarea>
+            </div>
+            <div class="field" style="grid-column: 1 / -1">
+              <label class="check-inline">
+                <input id="set-allow-writes" type="checkbox">
+                <span data-i18n="sec_allow_writes">Allow file uploads &amp; inline editing in writable folders (opt-in)</span>
+              </label>
+            </div>
+            <div class="field" style="grid-column: 1 / -1">
+              <label class="field-label" for="set-writable-dirs" data-i18n="sec_writable_dirs">Writable Folders (one path per line, never / or /etc)</label>
+              <textarea id="set-writable-dirs" class="input mono" rows="2" placeholder="/home/user/dropzone"></textarea>
+            </div>
+            <div class="field" style="grid-column: 1 / -1">
+              <label class="field-label" for="set-model-dirs" data-i18n="sec_model_dirs">Local GGUF Model Folders (one path per line, optional)</label>
+              <textarea id="set-model-dirs" class="input mono" rows="2" placeholder="/var/models"></textarea>
+            </div>
+            <div>
+              <label class="field-label" for="set-alert-gpu-temp" data-i18n="alerts_gpu_temp">GPU Temperature Alert (°C)</label>
+              <input id="set-alert-gpu-temp" class="input mono" type="number" min="40" max="115" value="82">
+            </div>
+            <div>
+              <label class="field-label" for="set-alert-disk-pct" data-i18n="alerts_disk_pct">Disk Usage Alert (%)</label>
+              <input id="set-alert-disk-pct" class="input mono" type="number" min="50" max="99" value="85">
+            </div>
+            <div class="field" style="grid-column: 1 / -1">
+              <label class="field-label" for="set-alert-webhook" data-i18n="alerts_webhook_url">Optional Alert Webhook URL (ntfy / Discord / HTTP)</label>
+              <input id="set-alert-webhook" class="input mono" type="url" placeholder="https://ntfy.sh/your-topic">
             </div>
             <div>
               <label class="field-label" data-i18n="set_cfg_file_label">Lokale Konfigurationsdatei</label>
@@ -988,8 +1278,8 @@
     </div>
   </div>
 
-  <script src="/static/qr.js?v=1.0.0"></script>
-  <script src="/static/i18n.js?v=5.0.0" defer></script>
-  <script src="/static/app.js?v=5.0.0" defer></script>
+  <script src="/static/qr.js?v=1.2.0"></script>
+  <script src="/static/i18n.js?v=1.2.0" defer></script>
+  <script src="/static/app.js?v=1.2.0" defer></script>
 </body>
 </html>

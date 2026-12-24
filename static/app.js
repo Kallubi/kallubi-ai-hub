@@ -1,6 +1,29 @@
 (() => {
   'use strict';
 
+  // ==================== v1.1.0 AUTH & CSRF FETCH HELPER ====================
+  let csrfToken = '';
+  let isAuthenticated = false;
+  let authMode = 'login';
+
+  async function apiFetch(url, opts) {
+    const o = Object.assign({ credentials: 'same-origin', cache: 'no-store' }, opts || {});
+    const method = String(o.method || 'GET').toUpperCase();
+    const headers = Object.assign({}, o.headers || {});
+    if (method !== 'GET' && method !== 'HEAD' && csrfToken) {
+      headers['X-CSRF-Token'] = csrfToken;
+    }
+    o.headers = headers;
+    const res = await fetch(url, o);
+    if (res.status === 401 && !url.startsWith('/api/auth/')) {
+      isAuthenticated = false;
+      csrfToken = '';
+      showAuthOverlay('login');
+    }
+    return res;
+  }
+
+
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s == null ? '' : s)
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -214,7 +237,8 @@
     const d = Math.floor(sec / 86400);
     const h = Math.floor((sec % 86400) / 3600);
     const m = Math.floor((sec % 3600) / 60);
-    return (d ? d + 'T ' : '') + (h ? h + 'h ' : '') + m + 'm';
+    const dayUnit = (window.KallubiI18n && window.KallubiI18n.t) ? window.KallubiI18n.t('unit_day') : 'd';
+    return (d ? d + dayUnit + ' ' : '') + (h ? h + 'h ' : '') + m + 'm';
   }
 
   function setRing(ringId, pct) {
@@ -263,6 +287,16 @@
     if (name === 'settings' && !draftConfig) {
       loadConfigIntoSettings();
     }
+    if (name === 'files') {
+      loadFilesRoots();
+      loadLogSources();
+    }
+    if (name === 'actions') {
+      loadQuickActions();
+    }
+    if (name === 'terminal') {
+      loadTerminalStatus();
+    }
   }
 
   document.querySelectorAll('.tab-btn').forEach((btn) => {
@@ -288,6 +322,7 @@
   // ==================== RENDER COCKPIT ====================
   function renderStatus(data) {
     lastStatus = data;
+    if (typeof renderAlertsBanner === 'function') renderAlertsBanner(data.alerts || []);
 
     // Topbar
     document.title = data.title || 'Kallubi AI Hub';
@@ -518,7 +553,7 @@
     $('svc-count').textContent = data.active_count + ' / ' + data.total_count + ' ' + tr('hero_busy', 'aktiv').toLowerCase();
     const listEl = $('services-list');
     if (!data.services || data.services.length === 0) {
-      listEl.innerHTML = '<div class="empty-msg">Keine Dienste aktiviert. Nutze oben „System scannen“ oder füge in den Einstellungen einen Dienst hinzu.</div>';
+      listEl.innerHTML = '<div class="empty-msg">No services enabled yet. Click "Scan system now" above or add a service in Settings.</div>';
     } else {
       listEl.innerHTML = data.services.map((s) => {
         const st = s.state || 'unknown';
@@ -600,7 +635,7 @@
     if (spin) btn.classList.add('spin');
     const mySeq = ++statusSeq;
     try {
-      const r = await fetch('/api/status?t=' + Date.now(), { cache: 'no-store' });
+      const r = await apiFetch('/api/status?t=' + Date.now(), { cache: 'no-store' });
       if (!r.ok) throw new Error('HTTP ' + r.status);
       const data = await r.json();
       if (mySeq !== statusSeq) return; // newer request in flight: drop stale result
@@ -619,7 +654,7 @@
     document.querySelectorAll('[data-switch-profile]').forEach((b) => { b.disabled = true; });
     showToast('Schalte Profil um…', 'ok');
     try {
-      const r = await fetch('/api/profile/switch', {
+      const r = await apiFetch('/api/profile/switch', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id: profileId }),
@@ -644,7 +679,7 @@
     $('diag-list').innerHTML = '<div class="empty-msg">Prüfe lokale Dienste…</div>';
     $('diag-tips').classList.add('hidden');
     try {
-      const r = await fetch('/api/diagnostics', { cache: 'no-store' });
+      const r = await apiFetch('/api/diagnostics', { cache: 'no-store' });
       const d = await r.json();
       $('diag-time').textContent = 'Geprüft ' + new Date().toLocaleTimeString('de-DE');
       if (!d.checks || d.checks.length === 0) {
@@ -683,7 +718,7 @@
     btn.disabled = true;
     $('wh-feedback').textContent = 'Sende…';
     try {
-      const r = await fetch('/api/webhook/send', {
+      const r = await apiFetch('/api/webhook/send', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ title, message: msg }),
@@ -749,7 +784,7 @@
 
   async function loadConfigIntoSettings() {
     try {
-      const r = await fetch('/api/config', { cache: 'no-store' });
+      const r = await apiFetch('/api/config', { cache: 'no-store' });
       const data = await r.json();
       draftConfig = JSON.parse(JSON.stringify(data.config));
       savedConfigJson = JSON.stringify(draftConfig);
@@ -769,6 +804,13 @@
     $('set-show-switcher').checked = !!draftConfig.show_mode_switcher;
     if ($('set-poll-interval')) $('set-poll-interval').value = String(draftConfig.poll_interval_s || 10);
     if ($('set-host-override')) $('set-host-override').value = draftConfig.host_override || '';
+    if ($('set-allowed-dirs')) $('set-allowed-dirs').value = ((draftConfig.security && draftConfig.security.allowed_dirs) || []).join('\n');
+    if ($('set-allow-writes')) $('set-allow-writes').checked = !!(draftConfig.security && draftConfig.security.allow_writes);
+    if ($('set-writable-dirs')) $('set-writable-dirs').value = ((draftConfig.security && draftConfig.security.writable_dirs) || []).join('\n');
+    if ($('set-model-dirs')) $('set-model-dirs').value = ((draftConfig.models && draftConfig.models.model_dirs) || []).join('\n');
+    if ($('set-alert-gpu-temp')) $('set-alert-gpu-temp').value = String((draftConfig.alerts && draftConfig.alerts.gpu_temp_c) || 82);
+    if ($('set-alert-disk-pct')) $('set-alert-disk-pct').value = String((draftConfig.alerts && draftConfig.alerts.disk_percent) || 85);
+    if ($('set-alert-webhook')) $('set-alert-webhook').value = (draftConfig.alerts && draftConfig.alerts.webhook_url) || '';
 
     // Webhook
     const wh = draftConfig.webhook || {};
@@ -1053,7 +1095,7 @@
     btn.disabled = true;
     showToast('Scanne lokale Ports, systemd, Docker & Hardware…', 'ok');
     try {
-      const r = await fetch('/api/discover', { cache: 'no-store' });
+      const r = await apiFetch('/api/discover', { cache: 'no-store' });
       const d = await r.json();
       lastDiscovery = d;
       $('discover-result').classList.remove('hidden');
@@ -1086,7 +1128,7 @@
       .map((cb) => lastDiscovery.services[Number(cb.dataset.discIdx)]);
     const merge = $('discover-merge').checked;
     try {
-      const r = await fetch('/api/discover/apply', {
+      const r = await apiFetch('/api/discover/apply', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1148,7 +1190,7 @@
     const btn = $('btn-save-settings');
     btn.disabled = true;
     try {
-      const r = await fetch('/api/config', {
+      const r = await apiFetch('/api/config', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ config: draftConfig }),
@@ -1301,6 +1343,617 @@
     window.KallubiI18n.setLang(window.KallubiI18n.getLang());
   }
 
-  fetchStatus(false);
-  setPollingInterval(10);
+  // ==================== v1.1.0 AUTH OVERLAY & SESSION BOOT ====================
+  function tKey(k, fallback) {
+    return (window.KallubiI18n && window.KallubiI18n.t) ? window.KallubiI18n.t(k) : (fallback || k);
+  }
+  function showAuthOverlay(mode) {
+    authMode = mode === 'setup' ? 'setup' : 'login';
+    const ov = $('auth-overlay');
+    if (!ov) return;
+    ov.classList.remove('hidden');
+    if ($('btn-logout')) $('btn-logout').classList.add('hidden');
+    const isSetup = authMode === 'setup';
+    if ($('auth-title')) $('auth-title').textContent = tKey(isSetup ? 'auth_title_setup' : 'auth_title_login');
+    if ($('auth-sub')) $('auth-sub').textContent = tKey(isSetup ? 'auth_sub_setup' : 'auth_sub_login');
+    if ($('auth-submit-btn')) $('auth-submit-btn').textContent = tKey(isSetup ? 'auth_btn_setup' : 'auth_btn_login');
+    if ($('auth-confirm-wrap')) $('auth-confirm-wrap').classList.toggle('hidden', !isSetup);
+    if ($('auth-error')) { $('auth-error').textContent = ''; $('auth-error').classList.add('hidden'); }
+    if ($('auth-password')) { $('auth-password').value = ''; $('auth-password').focus(); }
+    if ($('auth-password-confirm')) $('auth-password-confirm').value = '';
+  }
+  function hideAuthOverlay() {
+    if ($('auth-overlay')) $('auth-overlay').classList.add('hidden');
+    if ($('btn-logout')) $('btn-logout').classList.remove('hidden');
+  }
+  function setAuthError(msg) {
+    const el = $('auth-error');
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.toggle('hidden', !msg);
+  }
+  if ($('auth-form')) {
+    $('auth-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      setAuthError('');
+      const pw = $('auth-password') ? $('auth-password').value : '';
+      if (pw.length < 8) { setAuthError(tKey('auth_err_short')); return; }
+      if (authMode === 'setup') {
+        const pw2 = $('auth-password-confirm') ? $('auth-password-confirm').value : '';
+        if (pw !== pw2) { setAuthError(tKey('auth_err_mismatch')); return; }
+      }
+      const endpoint = authMode === 'setup' ? '/api/auth/setup' : '/api/auth/login';
+      try {
+        const r = await fetch(endpoint, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ password: pw }),
+        });
+        const d = await r.json().catch(() => ({}));
+        if (r.status === 429) { setAuthError(tKey('auth_err_locked')); return; }
+        if (typeof updateWriteUiState === 'function' && d && typeof d.writable === 'boolean') updateWriteUiState(d.writable);
+      if (!r.ok || !d.ok) { setAuthError(d.error || tKey('auth_err_invalid')); return; }
+        csrfToken = d.csrf_token || '';
+        isAuthenticated = true;
+        hideAuthOverlay();
+        fetchStatus(false);
+        loadTelemetryHistory(); loadLocalModels(); loadRemoteAccess();
+        setPollingInterval(10);
+      } catch (err) {
+        setAuthError(String(err));
+      }
+    });
+  }
+  if ($('btn-logout')) {
+    $('btn-logout').addEventListener('click', async () => {
+      try { await apiFetch('/api/auth/logout', { method: 'POST' }); } catch (e) {}
+      isAuthenticated = false;
+      csrfToken = '';
+      showAuthOverlay('login');
+    });
+  }
+  if ($('set-allowed-dirs')) {
+    $('set-allowed-dirs').addEventListener('input', () => {
+      if (!draftConfig) return;
+      draftConfig.security = draftConfig.security || {};
+      draftConfig.security.allowed_dirs = $('set-allowed-dirs').value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+      markDirty();
+    });
+  }
+  // ==================== v1.1.0 READ-ONLY FILES & LOGS ====================
+  let currentFileRoot = '';
+  let currentFilePath = '';
+  async function loadFilesRoots() {
+    if (!isAuthenticated) return;
+    const sel = $('files-root-select');
+    const emptyHint = $('files-empty-hint');
+    try {
+      const r = await apiFetch('/api/files');
+      const d = await r.json();
+      const roots = (d && d.roots) || [];
+      if (sel) sel.innerHTML = roots.map((rt) => '<option value="' + rt.id + '">' + esc(rt.name) + '</option>').join('');
+      if (emptyHint) emptyHint.classList.toggle('hidden', roots.length > 0);
+      if (roots.length > 0) {
+        currentFileRoot = String(roots[0].id);
+        currentFilePath = '';
+        await loadDirectory(currentFileRoot, '');
+      } else if ($('files-list')) {
+        $('files-list').innerHTML = '';
+      }
+    } catch (e) {}
+  }
+  async function loadDirectory(rootId, relPath) {
+    currentFileRoot = String(rootId);
+    currentFilePath = relPath || '';
+    const listEl = $('files-list');
+    const bc = $('files-breadcrumb');
+    if (bc) bc.textContent = '/' + currentFilePath;
+    try {
+      const r = await apiFetch('/api/files?root=' + encodeURIComponent(currentFileRoot) + '&path=' + encodeURIComponent(currentFilePath));
+      const d = await r.json();
+      if (typeof updateWriteUiState === 'function' && d && typeof d.writable === 'boolean') updateWriteUiState(d.writable);
+      if (!r.ok || !d.ok) {
+        if (listEl) listEl.innerHTML = '<div class="v11-empty">' + esc(d.error || 'Error') + '</div>';
+        return;
+      }
+      const rows = [];
+      if (currentFilePath) {
+        const up = currentFilePath.split('/').slice(0, -1).join('/');
+        rows.push('<button class="file-item" type="button" data-dir="' + esc(up) + '"><span>..</span><span class="file-item-meta">DIR</span></button>');
+      }
+      (d.entries || []).forEach((e) => {
+        if (e.is_dir) {
+          rows.push('<button class="file-item" type="button" data-dir="' + esc(e.path) + '"><span>📁 ' + esc(e.name) + '</span><span class="file-item-meta">DIR</span></button>');
+        } else {
+          const kb = e.size < 1024 ? e.size + ' B' : (e.size / 1024).toFixed(1) + ' KB';
+          rows.push('<button class="file-item" type="button" data-file="' + esc(e.path) + '"><span>📄 ' + esc(e.name) + '</span><span class="file-item-meta">' + esc(kb) + '</span></button>');
+        }
+      });
+      if (listEl) {
+        listEl.innerHTML = rows.join('') || '<div class="v11-empty">Empty folder</div>';
+        listEl.querySelectorAll('[data-dir]').forEach((btn) => btn.addEventListener('click', () => loadDirectory(currentFileRoot, btn.dataset.dir)));
+        listEl.querySelectorAll('[data-file]').forEach((btn) => btn.addEventListener('click', () => loadFilePreview(currentFileRoot, btn.dataset.file)));
+      }
+    } catch (e) {}
+  }
+  async function loadFilePreview(rootId, relPath) {
+    const box = $('file-preview-box');
+    const nameEl = $('file-preview-name');
+    const dl = $('file-download-link');
+    if (nameEl) nameEl.textContent = relPath;
+    if (dl) {
+      dl.href = '/api/files/download?root=' + encodeURIComponent(rootId) + '&path=' + encodeURIComponent(relPath);
+      dl.classList.remove('hidden');
+    }
+    try {
+      const r = await apiFetch('/api/files/content?root=' + encodeURIComponent(rootId) + '&path=' + encodeURIComponent(relPath));
+      const d = await r.json();
+      if (!r.ok || !d.ok) { if (box) box.textContent = d.error || 'Access denied'; return; }
+      currentPreviewPath = relPath;
+      currentPreviewText = d.is_binary ? '' : (d.content || '');
+      if ($('file-editor-box')) $('file-editor-box').classList.add('hidden');
+      if (box) box.classList.remove('hidden');
+      if ($('btn-file-save')) $('btn-file-save').classList.add('hidden');
+      if ($('btn-file-cancel')) $('btn-file-cancel').classList.add('hidden');
+      if ($('btn-file-edit')) $('btn-file-edit').classList.toggle('hidden', !(currentDirWritable && !d.is_binary && !d.truncated));
+      if (d.is_binary) {
+        if (box) box.textContent = '[Binary file · ' + d.size + ' bytes — use Download]';
+      } else {
+        if (box) box.textContent = d.content + (d.truncated ? '\n\n[Truncated at 256 KB]' : '');
+      }
+    } catch (e) { if (box) box.textContent = String(e); }
+  }
+  if ($('files-root-select')) $('files-root-select').addEventListener('change', (e) => loadDirectory(e.target.value, ''));
+  if ($('btn-files-refresh')) $('btn-files-refresh').addEventListener('click', () => loadFilesRoots());
+  async function loadLogSources() {
+    if (!isAuthenticated) return;
+    const sel = $('logs-source-select');
+    try {
+      const r = await apiFetch('/api/logs');
+      const d = await r.json();
+      const sources = (d && d.sources) || [];
+      if (sel) sel.innerHTML = sources.map((s) => '<option value="' + esc(s.id) + '">' + esc(s.name) + '</option>').join('');
+      if (sources.length > 0) await loadSelectedLogs();
+    } catch (e) {}
+  }
+  async function loadSelectedLogs() {
+    const sel = $('logs-source-select');
+    const linesSel = $('logs-lines-select');
+    const box = $('logs-viewer-box');
+    if (!sel || !sel.value) return;
+    try {
+      const r = await apiFetch('/api/logs?source=' + encodeURIComponent(sel.value) + '&lines=' + encodeURIComponent(linesSel ? linesSel.value : '100'));
+      const d = await r.json();
+      if (box) box.textContent = d.ok ? (d.text || '') : (d.error || 'Error');
+    } catch (e) { if (box) box.textContent = String(e); }
+  }
+  if ($('btn-logs-load')) $('btn-logs-load').addEventListener('click', loadSelectedLogs);
+  if ($('logs-source-select')) $('logs-source-select').addEventListener('change', loadSelectedLogs);
+  // ==================== v1.1.0 1-CLICK QUICK ACTIONS & AUDIT ====================
+  async function loadQuickActions() {
+    if (!isAuthenticated) return;
+    try {
+      const r = await apiFetch('/api/actions');
+      const d = await r.json();
+      const grid = $('qa-services-grid');
+      if (grid) {
+        const svcs = d.services || [];
+        grid.innerHTML = svcs.map((s) => {
+          const meta = esc(s.kind) + (s.unit ? ' · ' + esc(s.unit) : '') + (s.container ? ' · ' + esc(s.container) : '');
+          const logBtn = s.log_source ? '<button class="btn btn-sm qa-btn" type="button" data-act="view_logs" data-target="' + esc(s.log_source) + '">' + esc(tKey('actions_logs')) + '</button>' : '';
+          const rstBtn = s.can_restart ? '<button class="btn btn-sm qa-btn" type="button" data-act="service_restart" data-target="' + esc(s.id) + '">' + esc(tKey('actions_restart')) + '</button>' : '';
+          return '<div class="qa-card"><div><div class="qa-card-title">' + esc(s.name) + '</div><div class="qa-card-meta">' + meta + '</div></div><div class="v11-row"><button class="btn btn-sm qa-btn" type="button" data-act="service_status" data-target="' + esc(s.id) + '">' + esc(tKey('actions_status')) + '</button>' + logBtn + rstBtn + '</div></div>';
+        }).join('') || '<div class="v11-empty">No services configured yet.</div>';
+        grid.querySelectorAll('.qa-btn').forEach((btn) => btn.addEventListener('click', () => runQuickAction(btn.dataset.act, btn.dataset.target)));
+      }
+      renderAuditTable(d.audit || []);
+    } catch (e) {}
+  }
+  function renderAuditTable(entries) {
+    const tb = $('audit-tbody');
+    if (!tb) return;
+    tb.innerHTML = entries.slice().reverse().map((e) => '<tr><td class="mono">' + esc(e.ts || '') + '</td><td class="mono">' + esc(e.action || '') + '</td><td class="mono">' + esc(e.target || '') + '</td><td>' + esc(e.result || '') + '</td><td>' + esc(e.detail || '') + '</td></tr>').join('') || '<tr><td colspan="5">—</td></tr>';
+  }
+  async function runQuickAction(action, target) {
+    if (action === 'service_restart' && !window.confirm(tKey('actions_confirm_restart'))) return;
+    const box = $('qa-result-box');
+    try {
+      const r = await apiFetch('/api/actions/run', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: action, target: target || '' }),
+      });
+      const d = await r.json();
+      if (box) {
+        box.classList.remove('hidden');
+        box.textContent = d.logs ? d.logs.text : JSON.stringify(d, null, 2);
+      }
+      showToast(d.ok ? 'Action completed' : (d.error || 'Action failed'), d.ok ? 'ok' : 'err');
+      loadQuickActions();
+    } catch (e) { showToast(String(e), 'err'); }
+  }
+  if ($('btn-qa-hw')) $('btn-qa-hw').addEventListener('click', () => runQuickAction('refresh_hardware', ''));
+  if ($('btn-qa-diag')) $('btn-qa-diag').addEventListener('click', () => runQuickAction('check_diagnostics', ''));
+  if ($('btn-audit-refresh')) $('btn-audit-refresh').addEventListener('click', loadQuickActions);
+  // ==================== v1.1.0 OPT-IN WEB TERMINAL ====================
+  async function loadTerminalStatus() {
+    if (!isAuthenticated) return;
+    try {
+      const r = await apiFetch('/api/terminal/status');
+      const d = await r.json();
+      renderTerminalState(d);
+    } catch (e) {}
+  }
+  function renderTerminalState(d) {
+    const running = Boolean(d && d.running);
+    const installed = Boolean(d && d.ttyd_installed);
+    if ($('term-status-badge')) $('term-status-badge').textContent = tKey(running ? 'term_running_badge' : 'term_disabled_badge');
+    if ($('btn-term-start')) $('btn-term-start').classList.toggle('hidden', running);
+    if ($('btn-term-stop')) $('btn-term-stop').classList.toggle('hidden', !running);
+    if ($('btn-term-open')) $('btn-term-open').classList.toggle('hidden', !running);
+    if ($('term-missing-box')) $('term-missing-box').classList.toggle('hidden', installed);
+    if ($('term-install-hint') && d && d.install_hint) $('term-install-hint').textContent = d.install_hint;
+    const frame = $('terminal-frame');
+    if (frame) {
+      if (running) {
+        if (frame.getAttribute('src') !== '/terminal/') frame.setAttribute('src', '/terminal/');
+        frame.classList.remove('hidden');
+      } else {
+        frame.classList.add('hidden');
+        frame.removeAttribute('src');
+      }
+    }
+  }
+  if ($('btn-term-start')) {
+    $('btn-term-start').addEventListener('click', async () => {
+      try {
+        const r = await apiFetch('/api/terminal/start', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+        const d = await r.json();
+        renderTerminalState(d);
+        if (!d.ok) showToast(d.error || tKey('term_missing_ttyd'), 'err');
+      } catch (e) { showToast(String(e), 'err'); }
+    });
+  }
+  if ($('btn-term-stop')) {
+    $('btn-term-stop').addEventListener('click', async () => {
+      try {
+        const r = await apiFetch('/api/terminal/stop', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+        const d = await r.json();
+        renderTerminalState(d);
+      } catch (e) {}
+    });
+  }
+  // ==================== STARTUP AUTH CHECK ====================
+  async function bootApp() {
+    try {
+      const r = await fetch('/api/auth/status', { credentials: 'same-origin', cache: 'no-store' });
+      const st = await r.json();
+      if (st.authenticated) {
+        csrfToken = st.csrf_token || '';
+        isAuthenticated = true;
+        hideAuthOverlay();
+        fetchStatus(false);
+        setPollingInterval(10);
+      } else {
+        isAuthenticated = false;
+        showAuthOverlay(st.setup_required ? 'setup' : 'login');
+      }
+    } catch (e) {
+      showAuthOverlay('login');
+    }
+  }
+
+  // ==================== KALLUBI AI HUB v1.2.0 FEATURES ====================
+  let currentDirWritable = false;
+  let currentPreviewPath = '';
+  let currentPreviewText = '';
+
+  function renderAlertsBanner(alerts) {
+    const box = $('alerts-banner');
+    if (!box) return;
+    if (!alerts || alerts.length === 0) {
+      box.classList.add('hidden');
+      box.innerHTML = '';
+      return;
+    }
+    box.innerHTML = alerts.map((a) => (
+      '<div class="alert-item ' + (a.severity === 'critical' ? 'critical' : 'warning') + '">' +
+      '<div><strong>' + esc(tKey('alerts_banner_title') || 'Hardware Alert') + ':</strong> ' + esc(a.title) +
+      ' <span class="muted-sm">(' + esc(a.detail || '') + ')</span></div>' +
+      '</div>'
+    )).join('');
+    box.classList.remove('hidden');
+  }
+
+  async function loadTelemetryHistory() {
+    if (!isAuthenticated) return;
+    const wrap = $('telemetry-chart-wrap');
+    if (!wrap) return;
+    try {
+      const r = await apiFetch('/api/telemetry/history?points=180');
+      const d = await r.json();
+      const samples = (d && d.samples) || [];
+      if ($('history-sample-count')) $('history-sample-count').textContent = samples.length + ' ' + (tKey('history_samples') || 'Samples');
+      renderTelemetrySvg(wrap, samples);
+    } catch (e) {}
+  }
+
+  function renderTelemetrySvg(wrap, samples) {
+    const W = 640, H = 170, padL = 34, padR = 12, padT = 12, padB = 22;
+    const plotW = W - padL - padR, plotH = H - padT - padB;
+    const pts = samples.length === 1 ? [samples[0], samples[0]] : samples;
+    const maxVal = 100;
+    const xAt = (i) => padL + (pts.length > 1 ? (i / (pts.length - 1)) * plotW : 0);
+    const yAt = (v) => padT + plotH - (Math.max(0, Math.min(maxVal, Number(v))) / maxVal) * plotH;
+
+    const makePath = (key) => {
+      let path = '';
+      pts.forEach((s, i) => {
+        if (s[key] === null || s[key] === undefined) return;
+        const cmd = path ? 'L' : 'M';
+        path += cmd + xAt(i).toFixed(1) + ',' + yAt(s[key]).toFixed(1) + ' ';
+      });
+      return path.trim();
+    };
+
+    const gridLines = [0, 25, 50, 75, 100].map((v) => {
+      const y = yAt(v).toFixed(1);
+      return '<line x1="' + padL + '" y1="' + y + '" x2="' + (W - padR) + '" y2="' + y + '" stroke="rgba(148,163,184,0.16)" stroke-width="1"/>' +
+             '<text x="' + (padL - 5) + '" y="' + (Number(y) + 3) + '" fill="#94A3B8" font-size="10" text-anchor="end">' + v + '</text>';
+    }).join('');
+
+    const pGpu = makePath('gpu_temp');
+    const pCpu = makePath('cpu_temp');
+    const pRam = makePath('ram_pct');
+    const pVram = makePath('vram_pct');
+    const last = samples[samples.length - 1] || {};
+    const pwrTxt = last.power_w !== null && last.power_w !== undefined ? (tKey('history_power_w') || 'Power W') + ': ' + last.power_w + ' W' : '';
+
+    wrap.innerHTML =
+      '<svg class="telemetry-chart-svg" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none">' +
+      gridLines +
+      (pRam ? '<path d="' + pRam + '" fill="none" stroke="#38BDF8" stroke-width="2" opacity="0.85"/>' : '') +
+      (pVram ? '<path d="' + pVram + '" fill="none" stroke="#10B981" stroke-width="2" opacity="0.85"/>' : '') +
+      (pCpu ? '<path d="' + pCpu + '" fill="none" stroke="#F97316" stroke-width="1.8" stroke-dasharray="4,3"/>' : '') +
+      (pGpu ? '<path d="' + pGpu + '" fill="none" stroke="#EAB308" stroke-width="2.4"/>' : '') +
+      '<text x="' + (W - padR) + '" y="' + (H - 5) + '" fill="#94A3B8" font-size="10" text-anchor="end">' + esc(pwrTxt) + '</text>' +
+      '</svg>';
+  }
+
+  async function loadLocalModels() {
+    if (!isAuthenticated) return;
+    const list = $('models-list');
+    if (!list) return;
+    try {
+      const r = await apiFetch('/api/models');
+      const d = await r.json();
+      if ($('models-vram-pill')) {
+        $('models-vram-pill').textContent = d.gpu_vram_gb > 0 ? ('VRAM ' + d.gpu_vram_gb + ' GB') : ('RAM ' + (d.total_ram_gb || 0) + ' GB');
+      }
+      const models = (d && d.models) || [];
+      if (models.length === 0) {
+        list.innerHTML = '<div class="v11-empty">' + esc(tKey('models_empty') || 'No local models detected yet.') + '</div>';
+        return;
+      }
+      const fitLabels = {
+        fits: tKey('models_fits') || 'Fits GPU',
+        tight: tKey('models_tight') || 'Tight / Partial',
+        too_large: tKey('models_too_large') || 'CPU / Too Large',
+        cpu: tKey('models_too_large') || 'CPU / Too Large',
+        unknown: '—'
+      };
+      list.innerHTML = models.slice(0, 12).map((m) => {
+        const est = m.est_vram_gb !== null && m.est_vram_gb !== undefined ? ('~' + m.est_vram_gb + ' GB') : '—';
+        const meta = [m.source, m.size_gb ? m.size_gb + ' GB' : '', (tKey('models_vram_est') || 'Est. VRAM') + ': ' + est].filter(Boolean).join(' · ');
+        return '<div class="model-row"><div class="model-row-main"><span class="model-row-name">' + esc(m.name) +
+               '</span><span class="model-row-meta">' + esc(meta) + '</span></div>' +
+               '<span class="fit-badge fit-' + esc(m.fit || 'unknown') + '">' + esc(fitLabels[m.fit] || '—') + '</span></div>';
+      }).join('');
+    } catch (e) {}
+  }
+
+  async function loadRemoteAccess() {
+    if (!isAuthenticated) return;
+    const badgesEl = $('remote-badges');
+    const urlEl = $('remote-url-text');
+    const qrBox = $('remote-qr-box');
+    const hintEl = $('remote-hint-text');
+    if (!urlEl) return;
+    try {
+      const r = await apiFetch('/api/remote-access');
+      const d = await r.json();
+      const badges = [];
+      if (d.tailscale && d.tailscale.active) {
+        badges.push('<span class="fit-badge fit-fits">' + esc(tKey('remote_ts_active') || 'Tailscale active') + ' · ' + esc(d.tailscale.ip || d.tailscale.dns_name) + '</span>');
+      }
+      if (d.wireguard && d.wireguard.active) {
+        badges.push('<span class="fit-badge fit-fits">' + esc(tKey('remote_wg_active') || 'WireGuard active') + ' · ' + esc(d.wireguard.interface) + '</span>');
+      }
+      if (badgesEl) badgesEl.innerHTML = badges.join('');
+      const targetUrl = d.preferred_url || window.location.origin;
+      urlEl.textContent = targetUrl;
+      if (hintEl) hintEl.classList.toggle('hidden', badges.length > 0);
+      if (qrBox && window.KallubiQR) {
+        qrBox.innerHTML = window.KallubiQR.renderSvg(targetUrl, { fg: '#111114', bg: '#FFFFFF', quiet: 2 });
+      }
+    } catch (e) {}
+  }
+
+  if ($('btn-remote-copy')) {
+    $('btn-remote-copy').addEventListener('click', async () => {
+      const txt = $('remote-url-text') ? $('remote-url-text').textContent : '';
+      if (txt && navigator.clipboard) {
+        try { await navigator.clipboard.writeText(txt); showToast('URL copied', 'ok'); } catch (e) {}
+      }
+    });
+  }
+  if ($('btn-models-refresh')) $('btn-models-refresh').addEventListener('click', loadLocalModels);
+  if ($('btn-remote-refresh')) $('btn-remote-refresh').addEventListener('click', loadRemoteAccess);
+
+  function updateWriteUiState(writable) {
+    currentDirWritable = !!writable;
+    const badge = $('files-write-badge');
+    const hint = $('files-upload-hint');
+    const ctrls = $('files-upload-controls');
+    if (badge) badge.textContent = writable ? (tKey('files_writable_badge') || 'Writable') : (tKey('files_readonly_badge') || 'Read-only');
+    if (hint) hint.textContent = writable ? (tKey('files_upload_drop') || 'Drop a file here or tap Upload (max. 25 MB)') : (tKey('files_upload_disabled') || 'Uploads & editing are disabled by default.');
+    if (ctrls) ctrls.classList.toggle('hidden', !writable);
+    if ($('btn-file-edit')) $('btn-file-edit').classList.toggle('hidden', !(writable && currentPreviewPath));
+  }
+
+  async function uploadSingleFile(file) {
+    if (!file || !currentDirWritable) return;
+    const fd = new FormData();
+    fd.append('root', String(currentFileRoot || '0'));
+    fd.append('path', String(currentFilePath || ''));
+    fd.append('file', file, file.name);
+    try {
+      const r = await apiFetch('/api/files/upload', { method: 'POST', body: fd });
+      const d = await r.json();
+      if (r.ok && d.ok) {
+        showToast((tKey('files_upload_ok') || 'File uploaded') + ': ' + d.name, 'ok');
+        await loadDirectory(currentFileRoot, currentFilePath);
+      } else {
+        showToast(d.error || 'Upload failed', 'err');
+      }
+    } catch (e) { showToast(String(e), 'err'); }
+  }
+
+  if ($('btn-files-upload') && $('files-upload-input')) {
+    $('btn-files-upload').addEventListener('click', () => $('files-upload-input').click());
+    $('files-upload-input').addEventListener('change', (e) => {
+      const f = e.target.files && e.target.files[0];
+      if (f) uploadSingleFile(f);
+      e.target.value = '';
+    });
+  }
+  if ($('files-upload-bar')) {
+    const dz = $('files-upload-bar');
+    dz.addEventListener('dragover', (e) => { if (currentDirWritable) { e.preventDefault(); dz.classList.add('dragover'); } });
+    dz.addEventListener('dragleave', () => dz.classList.remove('dragover'));
+    dz.addEventListener('drop', (e) => {
+      e.preventDefault(); dz.classList.remove('dragover');
+      if (currentDirWritable && e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) {
+        uploadSingleFile(e.dataTransfer.files[0]);
+      }
+    });
+  }
+  if ($('btn-file-edit')) {
+    $('btn-file-edit').addEventListener('click', () => {
+      if (!currentDirWritable || !currentPreviewPath) return;
+      if ($('file-preview-box')) $('file-preview-box').classList.add('hidden');
+      if ($('file-editor-box')) {
+        $('file-editor-box').value = currentPreviewText;
+        $('file-editor-box').classList.remove('hidden');
+      }
+      $('btn-file-edit').classList.add('hidden');
+      if ($('btn-file-save')) $('btn-file-save').classList.remove('hidden');
+      if ($('btn-file-cancel')) $('btn-file-cancel').classList.remove('hidden');
+    });
+  }
+  if ($('btn-file-cancel')) {
+    $('btn-file-cancel').addEventListener('click', () => {
+      if ($('file-editor-box')) $('file-editor-box').classList.add('hidden');
+      if ($('file-preview-box')) $('file-preview-box').classList.remove('hidden');
+      if ($('btn-file-save')) $('btn-file-save').classList.add('hidden');
+      $('btn-file-cancel').classList.add('hidden');
+      if ($('btn-file-edit')) $('btn-file-edit').classList.toggle('hidden', !currentDirWritable);
+    });
+  }
+  if ($('btn-file-save')) {
+    $('btn-file-save').addEventListener('click', async () => {
+      if (!currentPreviewPath || !$('file-editor-box')) return;
+      const content = $('file-editor-box').value;
+      try {
+        const r = await apiFetch('/api/files/save', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ root: Number(currentFileRoot || 0), path: currentPreviewPath, content }),
+        });
+        const d = await r.json();
+        if (r.ok && d.ok) {
+          currentPreviewText = content;
+          if ($('file-preview-box')) $('file-preview-box').textContent = content;
+          if ($('btn-file-cancel')) $('btn-file-cancel').click();
+          showToast(tKey('files_save_ok') || 'File saved', 'ok');
+        } else {
+          showToast(d.error || 'Save failed', 'err');
+        }
+      } catch (e) { showToast(String(e), 'err'); }
+    });
+  }
+
+  async function loadDiagnosticReport() {
+    if (!isAuthenticated || !$('report-preview-box')) return;
+    try {
+      const r = await apiFetch('/api/report');
+      const d = await r.json();
+      if (d && d.ok) $('report-preview-box').textContent = d.report || '';
+    } catch (e) {}
+  }
+  if ($('btn-report-gen')) $('btn-report-gen').addEventListener('click', loadDiagnosticReport);
+  if ($('btn-report-copy')) {
+    $('btn-report-copy').addEventListener('click', async () => {
+      const txt = $('report-preview-box') ? $('report-preview-box').textContent : '';
+      if (txt && navigator.clipboard) {
+        try { await navigator.clipboard.writeText(txt); showToast('Report copied', 'ok'); } catch (e) {}
+      }
+    });
+  }
+
+  async function loadSchedule() {
+    if (!isAuthenticated || !$('sched-services-list')) return;
+    try {
+      const r = await apiFetch('/api/schedule');
+      const d = await r.json();
+      if (!d || !d.ok) return;
+      const sch = d.schedule || {};
+      if ($('sched-enabled')) $('sched-enabled').checked = !!sch.enabled;
+      if ($('sched-start')) $('sched-start').value = sch.quiet_start || '23:00';
+      if ($('sched-end')) $('sched-end').value = sch.quiet_end || '07:00';
+      if ($('sched-status-pill')) {
+        $('sched-status-pill').textContent = d.in_quiet_window ? (tKey('sched_active_now') || 'Quiet hours active') : (tKey('sched_inactive_now') || 'Normal operation');
+      }
+      const chosen = new Set(sch.services || []);
+      const elig = d.eligible_services || [];
+      $('sched-services-list').innerHTML = elig.length
+        ? elig.map((s) => '<label class="check-inline"><input type="checkbox" class="sched-svc-cb" value="' + esc(s.id) + '"' + (chosen.has(s.id) ? ' checked' : '') + '><span>' + esc(s.name) + ' (' + esc(s.kind) + ')</span></label>').join('')
+        : '<span class="muted-sm">No systemd/docker services configured.</span>';
+    } catch (e) {}
+  }
+  if ($('btn-sched-save')) {
+    $('btn-sched-save').addEventListener('click', async () => {
+      const svcs = Array.from(document.querySelectorAll('.sched-svc-cb:checked')).map((el) => el.value);
+      const body = {
+        enabled: !!($('sched-enabled') && $('sched-enabled').checked),
+        quiet_start: ($('sched-start') && $('sched-start').value) || '23:00',
+        quiet_end: ($('sched-end') && $('sched-end').value) || '07:00',
+        services: svcs,
+      };
+      try {
+        const r = await apiFetch('/api/schedule', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        const d = await r.json();
+        if (r.ok && d.ok) {
+          showToast(tKey('sched_saved') || 'Schedule saved', 'ok');
+          loadSchedule();
+        } else {
+          showToast(d.error || 'Error', 'err');
+        }
+      } catch (e) { showToast(String(e), 'err'); }
+    });
+  }
+
+  if ($('set-allow-writes')) $('set-allow-writes').addEventListener('change', (e) => { draftConfig.security = draftConfig.security || {}; draftConfig.security.allow_writes = e.target.checked; markDirty(); });
+  if ($('set-writable-dirs')) $('set-writable-dirs').addEventListener('input', (e) => { draftConfig.security = draftConfig.security || {}; draftConfig.security.writable_dirs = e.target.value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean); markDirty(); });
+  if ($('set-model-dirs')) $('set-model-dirs').addEventListener('input', (e) => { draftConfig.models = draftConfig.models || {}; draftConfig.models.model_dirs = e.target.value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean); markDirty(); });
+  if ($('set-alert-gpu-temp')) $('set-alert-gpu-temp').addEventListener('input', (e) => { draftConfig.alerts = draftConfig.alerts || {}; draftConfig.alerts.gpu_temp_c = Number(e.target.value || 82); markDirty(); });
+  if ($('set-alert-disk-pct')) $('set-alert-disk-pct').addEventListener('input', (e) => { draftConfig.alerts = draftConfig.alerts || {}; draftConfig.alerts.disk_percent = Number(e.target.value || 85); markDirty(); });
+  if ($('set-alert-webhook')) $('set-alert-webhook').addEventListener('input', (e) => { draftConfig.alerts = draftConfig.alerts || {}; draftConfig.alerts.webhook_url = e.target.value.trim(); markDirty(); });
+
+  if ($('tab-btn-actions')) {
+    $('tab-btn-actions').addEventListener('click', () => { loadDiagnosticReport(); loadSchedule(); });
+  }
+
+  bootApp();
 })();

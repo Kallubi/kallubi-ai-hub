@@ -10,7 +10,7 @@ import unittest
 import urllib.request
 from unittest import mock
 
-sys.path.insert(0, "/workspace/kallubi-ai-hub-v1.0/app")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hub_server
 
 
@@ -125,30 +125,55 @@ class TestUniversalAdapters(unittest.TestCase):
             slot_srv.server_close()
 
     def test_live_http_endpoints(self):
-        srv = hub_server.ThreadingHTTPServer(("127.0.0.1", 0), hub_server.HubHandler)
-        port = srv.server_port
-        t = threading.Thread(target=srv.serve_forever, daemon=True)
-        t.start()
-        try:
-            for ep in ["/api/status", "/api/network", "/api/config", "/api/discover"]:
-                with urllib.request.urlopen(f"http://127.0.0.1:{port}{ep}", timeout=5) as r:
-                    self.assertEqual(r.status, 200)
-                    data = json.loads(r.read().decode("utf-8"))
-                    if ep == "/api/status":
-                        self.assertEqual(data["version"], "1.0.0")
-                        self.assertIn("platform", data)
-                        self.assertIn("network", data)
-                        self.assertEqual(data["network"]["port"], port)
-                        self.assertIn("support", data)
-            for asset in ["/", "/sw.js", "/static/k-logo.png", "/static/qr.js"]:
-                with urllib.request.urlopen(f"http://127.0.0.1:{port}{asset}", timeout=5) as r:
-                    self.assertEqual(r.status, 200)
-                    body = r.read().decode("utf-8", errors="replace")
-                    if asset == "/sw.js":
-                        self.assertIn("kallubi-hub-v1", body)
-        finally:
-            srv.shutdown()
-            srv.server_close()
+        with tempfile.TemporaryDirectory() as td:
+            auth_fp = os.path.join(td, "hub-auth.json")
+            audit_fp = os.path.join(td, "hub-audit.log")
+            with mock.patch.object(hub_server, "AUTH_PATH", auth_fp), \
+                 mock.patch.object(hub_server, "AUDIT_LOG_PATH", audit_fp):
+                hub_server.SESSIONS.clear()
+                hub_server.LOGIN_FAILURES.clear()
+                srv = hub_server.ThreadingHTTPServer(("127.0.0.1", 0), hub_server.HubHandler)
+                port = srv.server_port
+                t = threading.Thread(target=srv.serve_forever, daemon=True)
+                t.start()
+                try:
+                    # Public health check
+                    with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health", timeout=5) as r:
+                        self.assertEqual(r.status, 200)
+                        h = json.loads(r.read().decode("utf-8"))
+                        self.assertEqual(h["version"], "1.2.0")
+                        self.assertTrue(h["auth_required"])
+                    # First-run password setup
+                    req = urllib.request.Request(
+                        f"http://127.0.0.1:{port}/api/auth/setup",
+                        data=json.dumps({"password": "UniversalTestPass!1"}).encode("utf-8"),
+                        headers={"Content-Type": "application/json"},
+                        method="POST",
+                    )
+                    with urllib.request.urlopen(req, timeout=5) as r:
+                        cookie = r.headers.get("Set-Cookie", "").split(";", 1)[0]
+                    # Authenticated API endpoints
+                    for ep in ["/api/status", "/api/network", "/api/config", "/api/discover"]:
+                        req = urllib.request.Request(f"http://127.0.0.1:{port}{ep}", headers={"Cookie": cookie})
+                        with urllib.request.urlopen(req, timeout=5) as r:
+                            self.assertEqual(r.status, 200)
+                            data = json.loads(r.read().decode("utf-8"))
+                            if ep == "/api/status":
+                                self.assertEqual(data["version"], "1.2.0")
+                                self.assertIn("platform", data)
+                                self.assertIn("network", data)
+                                self.assertEqual(data["network"]["port"], port)
+                                self.assertIn("support", data)
+                    # Static PWA assets
+                    for asset in ["/", "/sw.js", "/static/k-logo.png", "/static/qr.js", "/static/theme-init.js"]:
+                        with urllib.request.urlopen(f"http://127.0.0.1:{port}{asset}", timeout=5) as r:
+                            self.assertEqual(r.status, 200)
+                            body = r.read().decode("utf-8", errors="replace")
+                            if asset == "/sw.js":
+                                self.assertIn("kallubi-hub-v110", body)
+                finally:
+                    srv.shutdown()
+                    srv.server_close()
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-# Local, user-specific configuration (never commit to the repo)
+# Lokale, benutzerspezifische Konfiguration (niemals ins Repo committen)
 hub-config.json
 .env
 *.env
@@ -13,3 +13,5 @@ __pycache__/
 .DS_Store
 Thumbs.db
 *.swp
+hub-auth.json
+hub-audit.log

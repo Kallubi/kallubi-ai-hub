@@ -23,8 +23,8 @@ if [ -z "$PY" ]; then
   exit 1
 fi
 
-echo "Starte Kallubi AI Hub v1.0.0 auf http://127.0.0.1:${PORT} ..."
-echo "Starting Kallubi AI Hub v1.0.0 on http://127.0.0.1:${PORT} ..."
+echo "Starte Kallubi AI Hub v1.1.0 auf http://127.0.0.1:${PORT} ..."
+echo "Starting Kallubi AI Hub v1.1.0 on http://127.0.0.1:${PORT} ..."
 (sleep 2 && open "http://127.0.0.1:${PORT}" >/dev/null 2>&1 || true) &
 "$PY" hub_server.py
 RC=$?

@@ -13,6 +13,6 @@ python3 -c 'import sys; assert sys.version_info >= (3, 9)' || {
   exit 1
 }
 
-echo "Starte Kallubi AI Hub v1.0.0 auf http://127.0.0.1:${PORT} ..."
+echo "Starte Kallubi AI Hub v1.1.0 auf http://127.0.0.1:${PORT} ..."
 (sleep 1.2 && command -v xdg-open >/dev/null 2>&1 && xdg-open "http://127.0.0.1:${PORT}" >/dev/null 2>&1 || true) &
 exec python3 hub_server.py
