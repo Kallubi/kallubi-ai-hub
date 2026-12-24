@@ -40,14 +40,14 @@
 
   <!-- Mobile Topbar (<= 900px) -->
   <header class="mobile-topbar">
-    <button id="btn-mobile-menu" class="icon-btn" type="button" aria-label="Menü öffnen" aria-controls="sidebar" aria-expanded="false">
+    <button id="btn-mobile-menu" class="icon-btn" type="button" aria-label="Menü öffnen" data-i18n-aria="aria_menu_open" aria-controls="sidebar" aria-expanded="false">
       <svg class="ic" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
     </button>
     <div class="mobile-brand">
       <span class="logo-frame logo-frame-sm"><img src="/static/k-logo.png" alt="Kallubi" width="28" height="28"></span>
       <span id="mobile-brand-title">Kallubi AI Hub</span>
     </div>
-    <button id="btn-mobile-refresh" class="icon-btn" type="button" aria-label="Aktualisieren" title="Aktualisieren">
+    <button id="btn-mobile-refresh" class="icon-btn" type="button" aria-label="Aktualisieren" data-i18n-aria="aria_refresh" title="Aktualisieren" data-i18n-title="aria_refresh">
       <svg class="ic" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/></svg>
     </button>
   </header>
@@ -56,7 +56,7 @@
 
   <div class="app-shell">
     <!-- ==================== FIXED LEFT FLAGSHIP SIDEBAR ==================== -->
-    <aside id="sidebar" class="sidebar" aria-label="Hauptnavigation">
+    <aside id="sidebar" class="sidebar" aria-label="Hauptnavigation" data-i18n-aria="nav_menu">
       <div class="brand-lockup">
         <div class="brand-mark logo-frame"><img src="/static/k-logo.png" alt="Kallubi Logo" width="38" height="38" class="brand-emblem"></div>
         <div class="brand-text">
@@ -70,12 +70,12 @@
             <span id="last-updated">--:--:--</span>
           </div>
         </div>
-        <button id="btn-sidebar-close" class="icon-btn sidebar-close-btn" type="button" aria-label="Menü schließen">
+        <button id="btn-sidebar-close" class="icon-btn sidebar-close-btn" type="button" aria-label="Menü schließen" data-i18n-aria="aria_menu_close">
           <svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
         </button>
       </div>
 
-      <nav class="sidebar-nav" role="tablist" aria-label="Bereiche">
+      <nav class="sidebar-nav" role="tablist" aria-label="Bereiche" data-i18n-aria="nav_menu">
         <button id="tab-btn-cockpit" class="nav-item tab-btn active" role="tab" aria-selected="true" aria-controls="panel-cockpit" data-tab="cockpit" type="button">
           <svg class="ic" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
           <span data-i18n="nav_cockpit">Cockpit</span>
@@ -113,7 +113,7 @@
       <div class="sidebar-footer">
         <div class="sidebar-control">
           <span class="sidebar-control-label" data-i18n="sidebar_appearance">Erscheinungsbild</span>
-          <div class="theme-switch" role="group" aria-label="Erscheinungsbild">
+          <div class="theme-switch" role="group" aria-label="Erscheinungsbild" data-i18n-aria="sidebar_appearance">
             <button id="btn-theme-dark" class="theme-opt active" type="button" data-theme-set="dark">
               <svg class="ic-xs" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
               <span data-i18n="theme_obsidian_short">Obsidian</span>
@@ -127,7 +127,7 @@
 
         <div class="sidebar-control">
           <label class="sidebar-control-label" for="lang-select" data-i18n="sidebar_language">Sprache</label>
-          <select id="lang-select" class="sidebar-select" aria-label="Sprache wählen">
+          <select id="lang-select" class="sidebar-select" aria-label="Sprache wählen" data-i18n-aria="aria_language">
             <option value="de">DE · Deutsch</option>
             <option value="en">EN · English</option>
             <option value="es">ES · Español</option>
@@ -149,7 +149,7 @@
           <svg class="ic-xs" viewBox="0 0 24 24"><path d="M12 21s-7-4.4-9.5-9A5.5 5.5 0 0 1 12 6a5.5 5.5 0 0 1 9.5 6C19 16.6 12 21 12 21Z"/></svg>
           <span data-i18n="support_btn">Kallubi unterstützen (BSV)</span>
         </button>
-        <div id="status-pill" class="sidebar-status" title="Systemstatus">
+        <div id="status-pill" class="sidebar-status" title="Systemstatus" data-i18n-title="status_pill_title">
           <span class="status-dot"></span>
           <div class="sidebar-status-body">
             <span id="status-pill-text" class="sidebar-status-main" data-i18n="status_connecting">Verbinde…</span>
@@ -185,14 +185,14 @@
           </div>
 
           <div class="cockpit-header-right">
-            <div id="hero-right-profiles" class="profile-switcher hidden" role="group" aria-label="GPU-Profil umschalten"></div>
+            <div id="hero-right-profiles" class="profile-switcher hidden" role="group" aria-label="GPU-Profil umschalten" data-i18n-aria="aria_profile_switch"></div>
             <div id="hero-right-actions" class="header-actions-fallback">
               <button id="hero-btn-scan" class="btn-gold-sm" type="button">
                 <svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
                 <span data-i18n="btn_scan">System scannen</span>
               </button>
             </div>
-            <button id="btn-refresh" class="btn-subtle btn-refresh" type="button" title="Jetzt aktualisieren">
+            <button id="btn-refresh" class="btn-subtle btn-refresh" type="button" title="Jetzt aktualisieren" data-i18n-title="refresh_now_title">
               <svg class="ic" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/></svg>
               <span data-i18n="btn_refresh">Aktualisieren</span>
             </button>
@@ -218,7 +218,7 @@
         </section>
 
         <!-- ==================== LIVE HARDWARE TELEMETRY ==================== -->
-        <section class="section-block" aria-label="Live Hardware-Telemetrie">
+        <section class="section-block" aria-label="Live Hardware-Telemetrie" data-i18n-aria="aria_live_telemetry">
           <div class="section-head">
             <div>
               <h2 class="section-title" data-i18n="telemetry_title">System-Telemetrie</h2>
@@ -243,7 +243,7 @@
                 <span id="cpu-temp-badge" class="kpi-badge">—</span>
               </div>
               <div id="cpu-temp-val" class="kpi-value">— °C</div>
-              <div id="cpu-thermal-sub" class="kpi-sub">Sensor wird geprüft…</div>
+              <div id="cpu-thermal-sub" class="kpi-sub" data-i18n="sensor_checking">Sensor wird geprüft…</div>
             </div>
 
             <div id="thermal-gpu-card" class="kpi-card thermal-card thermal-na">
@@ -255,7 +255,7 @@
                 <span id="gpu-temp-badge" class="kpi-badge">—</span>
               </div>
               <div id="gpu-temp-val" class="kpi-value">— °C</div>
-              <div id="gpu-thermal-sub" class="kpi-sub">Sensor wird geprüft…</div>
+              <div id="gpu-thermal-sub" class="kpi-sub" data-i18n="sensor_checking">Sensor wird geprüft…</div>
             </div>
 
             <div id="thermal-power-card" class="kpi-card thermal-card thermal-na">
@@ -337,12 +337,12 @@
                 <span id="history-sample-count" class="count-pill">0</span>
               </div>
             </div>
-            <div id="telemetry-chart-wrap" class="telemetry-chart-wrap" aria-label="24h Telemetry Chart"></div>
+            <div id="telemetry-chart-wrap" class="telemetry-chart-wrap" aria-label="24h Telemetry Chart" data-i18n-aria="aria_chart_24h"></div>
           </div>
         </section>
 
         <!-- ==================== SCHNELLSTART ==================== -->
-        <section id="quick-section" class="section-block" aria-label="Schnellstart">
+        <section id="quick-section" class="section-block" aria-label="Schnellstart" data-i18n-aria="aria_quickstart">
           <div class="section-head">
             <div>
               <h2 class="section-title" data-i18n="quick_title">Schnellstart</h2>
@@ -353,7 +353,7 @@
         </section>
 
         <!-- ==================== DIENSTE-UEBERSICHT ==================== -->
-        <section class="section-block" aria-label="Dienste-Übersicht">
+        <section class="section-block" aria-label="Dienste-Übersicht" data-i18n-aria="aria_services_overview">
           <div class="card">
             <div class="card-head">
               <div>
@@ -372,7 +372,7 @@
           </div>
         </section>
         <!-- ==================== MODELS & REMOTE ACCESS (v1.2.0) ==================== -->
-        <section class="section-block v12-cockpit-grid" aria-label="Models and Remote Access">
+        <section class="section-block v12-cockpit-grid" aria-label="Models and Remote Access" data-i18n-aria="aria_models_remote">
           <div class="card">
             <div class="card-head">
               <div>
@@ -423,7 +423,7 @@
               </div>
               <div class="v11-row">
                 <span id="files-write-badge" class="count-pill" data-i18n="files_readonly_badge">Read-only</span>
-                <select id="files-root-select" class="input v11-select" aria-label="Folder Root"></select>
+                <select id="files-root-select" class="input v11-select" aria-label="Folder Root" data-i18n-aria="aria_folder_root"></select>
                 <button id="btn-files-refresh" class="btn btn-ghost btn-sm" type="button" data-i18n="btn_refresh">Refresh</button>
               </div>
             </div>
@@ -461,8 +461,8 @@
                 <p class="card-sub" data-i18n="logs_sub">Inline log viewer with zero terminal commands.</p>
               </div>
               <div class="v11-row">
-                <select id="logs-source-select" class="input v11-select" aria-label="Log Source"></select>
-                <select id="logs-lines-select" class="input v11-select-sm" aria-label="Lines">
+                <select id="logs-source-select" class="input v11-select" aria-label="Log Source" data-i18n-aria="aria_log_source"></select>
+                <select id="logs-lines-select" class="input v11-select-sm" aria-label="Lines" data-i18n-aria="aria_log_lines">
                   <option value="50">50</option>
                   <option value="100" selected>100</option>
                   <option value="250">250</option>
@@ -500,7 +500,7 @@
           <div class="audit-table-wrap">
             <table class="audit-table">
               <thead>
-                <tr><th>Time (UTC)</th><th>Action</th><th>Target</th><th>Result</th><th>Detail</th></tr>
+                <tr><th data-i18n="audit_col_time">Time (UTC)</th><th data-i18n="audit_col_action">Action</th><th data-i18n="audit_col_target">Target</th><th data-i18n="audit_col_result">Result</th><th data-i18n="audit_col_detail">Detail</th></tr>
               </thead>
               <tbody id="audit-tbody"></tbody>
             </table>
@@ -577,7 +577,7 @@
             <strong data-i18n="term_missing_ttyd">ttyd is not installed on this system.</strong>
             <div id="term-install-hint" class="mono" style="margin-top:6px" data-i18n="term_install_hint">Optional install (Linux: sudo apt install ttyd · macOS: brew install ttyd).</div>
           </div>
-          <iframe id="terminal-frame" class="terminal-frame hidden" title="Opt-In Web Terminal"></iframe>
+          <iframe id="terminal-frame" class="terminal-frame hidden" title="Opt-In Web Terminal" data-i18n-title="aria_terminal_frame"></iframe>
         </div>
       </section>
 
@@ -586,19 +586,19 @@
         <div class="card">
           <div class="card-head">
             <div>
-              <h3 id="wh-panel-title">Webhook-Nachricht</h3>
-              <p id="wh-panel-sub" class="card-sub">Direkt eine Nachricht oder Aufgabe über dein verbundenes Webhook-Plugin senden</p>
+              <h3 id="wh-panel-title" data-i18n="wh_panel_title">Webhook-Nachricht</h3>
+              <p id="wh-panel-sub" class="card-sub" data-i18n="wh_panel_sub">Direkt eine Nachricht oder Aufgabe über dein verbundenes Webhook-Plugin senden</p>
             </div>
-            <span id="wh-mode-pill" class="count-pill">Aktiv</span>
+            <span id="wh-mode-pill" class="count-pill" data-i18n="wh_active">Aktiv</span>
           </div>
           <form id="webhook-form" class="notify-form">
-            <label class="field-label" for="wh-title">Betreff (optional)</label>
-            <input id="wh-title" class="input" type="text" placeholder="z. B. Kurze Statusmeldung oder Aufgabe…">
-            <label class="field-label" for="wh-msg">Nachricht</label>
-            <textarea id="wh-msg" class="textarea" rows="5" placeholder="Schreibe deine Nachricht…" required></textarea>
+            <label class="field-label" for="wh-title" data-i18n="wh_subject">Betreff (optional)</label>
+            <input id="wh-title" class="input" type="text" placeholder="z. B. Kurze Statusmeldung oder Aufgabe…" data-i18n-placeholder="wh_subject_ph">
+            <label class="field-label" for="wh-msg" data-i18n="wh_message">Nachricht</label>
+            <textarea id="wh-msg" class="textarea" rows="5" placeholder="Schreibe deine Nachricht…" data-i18n-placeholder="wh_message_ph" required></textarea>
             <div class="form-foot">
               <span id="wh-feedback" class="muted-sm"></span>
-              <button id="btn-wh-send" class="btn-gold-sm" type="submit">Nachricht senden</button>
+              <button id="btn-wh-send" class="btn-gold-sm" type="submit" data-i18n="wh_send">Nachricht senden</button>
             </div>
           </form>
         </div>
@@ -606,13 +606,13 @@
         <div class="card">
           <div class="card-head">
             <div>
-              <h3>Über dieses Plugin</h3>
-              <p class="card-sub">Optionales Verbindungsmodul</p>
+              <h3 data-i18n="wh_about_title">Über dieses Plugin</h3>
+              <p class="card-sub" data-i18n="wh_about_sub">Optionales Verbindungsmodul</p>
             </div>
           </div>
-          <p class="info-copy">Dieser Bereich erscheint nur, wenn du das Webhook- / Assistenten-Plugin in den <b>Einstellungen</b> aktivierst. Du kannst hier beliebige HTTP-Webhooks (z. B. n8n, Discord, Slack, eigene Automationen) oder lokale Notify-Skripte anbinden – ganz ohne Zugangsdaten im Browser zu speichern.</p>
+          <p class="info-copy" data-i18n-html="wh_about_text">Dieser Bereich erscheint nur, wenn du das Webhook- / Assistenten-Plugin in den <b>Einstellungen</b> aktivierst. Du kannst hier beliebige HTTP-Webhooks (z. B. n8n, Discord, Slack, eigene Automationen) oder lokale Notify-Skripte anbinden – ganz ohne Zugangsdaten im Browser zu speichern.</p>
           <div class="btn-row-start">
-            <button id="btn-wh-to-settings" class="btn-subtle" type="button">Webhook-Einstellungen öffnen</button>
+            <button id="btn-wh-to-settings" class="btn-subtle" type="button" data-i18n="wh_open_settings">Webhook-Einstellungen öffnen</button>
           </div>
         </div>
       </div>
@@ -792,19 +792,19 @@
       <div id="discover-result" class="card discover-card hidden">
         <div class="card-head">
           <div>
-            <h3>Auto-Erkennung – Ergebnis</h3>
+            <h3 data-i18n="discover_title">Auto-Erkennung – Ergebnis</h3>
             <p id="discover-summary" class="card-sub">—</p>
           </div>
-          <button id="btn-close-discover" class="close-btn" type="button" aria-label="Schließen">✕</button>
+          <button id="btn-close-discover" class="close-btn" type="button" aria-label="Schließen" data-i18n-aria="diag_close">✕</button>
         </div>
         <div id="discover-list" class="discover-list"></div>
         <div class="discover-foot">
           <label class="check-inline">
             <input id="discover-merge" type="checkbox" checked>
-            <span>Mit bestehenden Diensten zusammenführen (sonst ersetzen)</span>
+            <span data-i18n="discover_merge">Mit bestehenden Diensten zusammenführen (sonst ersetzen)</span>
           </label>
           <div class="modal-btns">
-            <button id="btn-apply-discover" class="btn-gold-sm" type="button">Gefundene übernehmen</button>
+            <button id="btn-apply-discover" class="btn-gold-sm" type="button" data-i18n="discover_apply">Gefundene übernehmen</button>
           </div>
         </div>
       </div>
@@ -821,7 +821,7 @@
           <div class="form-grid-2">
             <div>
               <label class="field-label" data-i18n="set_theme">Farbschema</label>
-              <div class="theme-toggle-group" role="group" aria-label="Theme">
+              <div class="theme-toggle-group" role="group" aria-label="Theme" data-i18n-aria="aria_theme">
                 <button id="set-theme-dark" class="theme-opt-btn active" type="button" data-i18n="btn_theme_dark">Dunkles Design</button>
                 <button id="set-theme-light" class="theme-opt-btn" type="button" data-i18n="btn_theme_light">Helles Design</button>
               </div>
@@ -868,12 +868,12 @@
             </div>
             <div>
               <label class="field-label" for="set-badge" data-i18n="set_badge_label">Optionales Badge (z. B. Workstation, Studio)</label>
-              <input id="set-badge" class="input" type="text" placeholder="Leer lassen zum Ausblenden">
+              <input id="set-badge" class="input" type="text" placeholder="Leer lassen zum Ausblenden" data-i18n-placeholder="set_badge_ph">
             </div>
           </div>
           <div class="form-block">
             <label class="field-label" for="set-hw" data-i18n="set_hw_label">Hardware-Anzeige im Hero</label>
-            <input id="set-hw" class="input" type="text" placeholder="auto (erkennt GPU/CPU automatisch)">
+            <input id="set-hw" class="input" type="text" placeholder="auto (erkennt GPU/CPU automatisch)" data-i18n-placeholder="set_hw_ph">
             <p class="field-hint" data-i18n="set_hw_hint">Lasse auto stehen für automatische GPU-/CPU-Erkennung oder trage deinen eigenen Namen ein.</p>
           </div>
         </div>
@@ -928,20 +928,20 @@
 
           <div class="form-block">
             <div class="sub-head">
-              <label class="field-label" style="margin:0">LAN-Proxy-Port-Mapping (optional)</label>
+              <label class="field-label" style="margin:0" data-i18n="set_proxy_label">LAN-Proxy-Port-Mapping (optional)</label>
               <button id="btn-add-proxy" class="btn-mini" type="button">+ Mapping</button>
             </div>
-            <p class="field-hint">Falls du den Hub über einen Reverse-Proxy im LAN aufrufst (z. B. Open WebUI lokal <code>3000</code> → Proxy <code>3080</code>).</p>
+            <p class="field-hint" data-i18n-html="set_proxy_hint">Falls du den Hub über einen Reverse-Proxy im LAN aufrufst (z. B. Open WebUI lokal <code>3000</code> → Proxy <code>3080</code>).</p>
             <div id="proxy-map-list" class="proxy-map-list"></div>
           </div>
 
           <div class="form-block advanced-divider">
             <div class="card-head" style="margin-bottom:10px">
               <div>
-                <h4>Assistent / Webhook-Plugin (optional)</h4>
-                <p class="card-sub">Nur sichtbar im Menü, wenn aktiviert</p>
+                <h4 data-i18n="set_wh_plugin_title">Assistent / Webhook-Plugin (optional)</h4>
+                <p class="card-sub" data-i18n="set_wh_plugin_sub">Nur sichtbar im Menü, wenn aktiviert</p>
               </div>
-              <label class="switch" title="Webhook-Tab aktivieren">
+              <label class="switch" title="Webhook-Tab aktivieren" data-i18n-title="set_wh_enable_title">
                 <input id="set-wh-enabled" type="checkbox">
                 <span class="slider"></span>
               </label>
@@ -949,30 +949,30 @@
             <div id="wh-settings-fields" class="form-stack">
               <div class="form-grid-2">
                 <div>
-                  <label class="field-label" for="set-wh-name">Tab- &amp; Plugin-Name</label>
-                  <input id="set-wh-name" class="input" type="text" placeholder="z. B. n8n Webhook, Discord, Assistent">
+                  <label class="field-label" for="set-wh-name" data-i18n="set_wh_name_label">Tab- &amp; Plugin-Name</label>
+                  <input id="set-wh-name" class="input" type="text" placeholder="z. B. n8n Webhook, Discord, Assistent" data-i18n-placeholder="set_wh_name_ph">
                 </div>
                 <div>
-                  <label class="field-label" for="set-wh-mode">Modus</label>
+                  <label class="field-label" for="set-wh-mode" data-i18n="set_wh_mode_label">Modus</label>
                   <select id="set-wh-mode" class="input">
                     <option value="http">HTTP Webhook (POST JSON)</option>
-                    <option value="command">Lokales Notify-Skript</option>
+                    <option value="command" data-i18n="set_wh_mode_cmd">Lokales Notify-Skript</option>
                   </select>
                 </div>
               </div>
               <div>
-                <label class="field-label" for="set-wh-sub">Untertitel</label>
-                <input id="set-wh-sub" class="input" type="text" placeholder="Nachrichten &amp; Aufgaben direkt senden">
+                <label class="field-label" for="set-wh-sub" data-i18n="set_wh_sub_label">Untertitel</label>
+                <input id="set-wh-sub" class="input" type="text" placeholder="Nachrichten &amp; Aufgaben direkt senden" data-i18n-placeholder="set_wh_sub_ph">
               </div>
               <div id="wh-http-row">
                 <label class="field-label" for="set-wh-url">Webhook-URL</label>
                 <input id="set-wh-url" class="input" type="url" placeholder="https://…">
               </div>
               <div id="wh-cmd-row" class="hidden">
-                <label class="field-label" for="set-wh-cmd">Pfad zum lokalen Skript</label>
-                <input id="set-wh-cmd" class="input mono" type="text" placeholder="/usr/local/bin/mein-notify">
+                <label class="field-label" for="set-wh-cmd" data-i18n="set_wh_cmd_label">Pfad zum lokalen Skript</label>
+                <input id="set-wh-cmd" class="input mono" type="text" placeholder="/usr/local/bin/mein-notify" data-i18n-placeholder="wh_cmd_ph">
               </div>
-              <p class="field-hint">Zugangsdaten/Tokens bleiben sicher in Umgebungsvariablen (<code>HUB_WEBHOOK_TOKEN</code>) oder geschützten <code>.env</code>-Dateien – niemals im Browser.</p>
+              <p class="field-hint" data-i18n-html="set_wh_secret_hint">Zugangsdaten/Tokens bleiben sicher in Umgebungsvariablen (<code>HUB_WEBHOOK_TOKEN</code>) oder geschützten <code>.env</code>-Dateien – niemals im Browser.</p>
             </div>
           </div>
         </div>
@@ -1028,20 +1028,20 @@
     <div class="modal-card">
       <div class="modal-head">
         <div>
-          <h3 id="diag-title">System-Diagnose &amp; Lösungstipps</h3>
-          <p class="card-sub">Direkter Live-Test aller aktivierten Schnittstellen mit Antwortzeit</p>
+          <h3 id="diag-title" data-i18n="diag_modal_title">System-Diagnose &amp; Lösungstipps</h3>
+          <p class="card-sub" data-i18n="diag_modal_sub">Direkter Live-Test aller aktivierten Schnittstellen mit Antwortzeit</p>
         </div>
-        <button type="button" class="close-btn" data-close="diag-modal" aria-label="Schließen">✕</button>
+        <button type="button" class="close-btn" data-close="diag-modal" aria-label="Schließen" data-i18n-aria="diag_close">✕</button>
       </div>
       <div id="diag-list" class="diag-list">
-        <div class="empty-msg">Prüfe lokale Dienste…</div>
+        <div class="empty-msg" data-i18n="diag_checking">Prüfe lokale Dienste…</div>
       </div>
       <div id="diag-tips" class="diag-tips hidden"></div>
       <div class="modal-foot">
         <span id="diag-time" class="mono muted-sm">—</span>
         <div class="modal-btns">
-          <button id="btn-retest-diag" class="btn-gold-sm" type="button">Verbindung testen</button>
-          <button type="button" class="btn-subtle" data-close="diag-modal">Schließen</button>
+          <button id="btn-retest-diag" class="btn-gold-sm" type="button" data-i18n="diag_retest">Verbindung testen</button>
+          <button type="button" class="btn-subtle" data-close="diag-modal" data-i18n="diag_close">Schließen</button>
         </div>
       </div>
     </div>
@@ -1052,10 +1052,10 @@
     <div class="modal-card narrow">
       <div class="modal-head">
         <div>
-          <h3 id="profile-modal-title">Dienst pausiert im aktuellen Profil</h3>
-          <p id="profile-modal-sub" class="card-sub">Grafikkarte wird aktuell von einem anderen Profil genutzt</p>
+          <h3 id="profile-modal-title" data-i18n="profile_paused_title">Dienst pausiert im aktuellen Profil</h3>
+          <p id="profile-modal-sub" class="card-sub" data-i18n="profile_modal_sub_default">Grafikkarte wird aktuell von einem anderen Profil genutzt</p>
         </div>
-        <button type="button" class="close-btn" data-close="profile-modal" aria-label="Schließen">✕</button>
+        <button type="button" class="close-btn" data-close="profile-modal" aria-label="Schließen" data-i18n-aria="diag_close">✕</button>
       </div>
       <div id="switch-busy-warn" class="busy-warn-banner hidden">
         <svg class="ic" viewBox="0 0 24 24"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
@@ -1063,8 +1063,8 @@
       </div>
       <p id="profile-modal-copy" class="modal-copy"></p>
       <div class="modal-foot">
-        <a id="profile-direct-link" class="btn-subtle" href="#" target="_blank" rel="noopener">Trotzdem öffnen</a>
-        <button id="btn-switch-profile-now" class="btn-gold-sm" type="button">Jetzt umschalten</button>
+        <a id="profile-direct-link" class="btn-subtle" href="#" target="_blank" rel="noopener" data-i18n="switch_open_anyway">Trotzdem öffnen</a>
+        <button id="btn-switch-profile-now" class="btn-gold-sm" type="button" data-i18n="switch_now">Jetzt umschalten</button>
       </div>
     </div>
   </div>
@@ -1074,40 +1074,40 @@
     <div class="modal-card">
       <div class="modal-head">
         <div>
-          <h3 id="svc-modal-title">Dienst bearbeiten</h3>
-          <p class="card-sub">Unterstützt URL/Port, systemd-Dienste und Docker-Container</p>
+          <h3 id="svc-modal-title" data-i18n="svc_modal_edit">Dienst bearbeiten</h3>
+          <p class="card-sub" data-i18n="svc_modal_sub">Unterstützt URL/Port, systemd-Dienste und Docker-Container</p>
         </div>
-        <button type="button" class="close-btn" data-close="svc-modal" aria-label="Schließen">✕</button>
+        <button type="button" class="close-btn" data-close="svc-modal" aria-label="Schließen" data-i18n-aria="diag_close">✕</button>
       </div>
       <form id="svc-form" class="form-stack" novalidate>
         <input id="svc-edit-idx" type="hidden" value="-1">
         <div class="form-grid-2">
           <div>
             <label class="field-label" for="svc-f-name" data-i18n="svc_field_name">Name *</label>
-            <input id="svc-f-name" class="input" type="text" placeholder="z. B. Open WebUI" aria-describedby="svc-f-name-err">
+            <input id="svc-f-name" class="input" type="text" placeholder="z. B. Open WebUI" data-i18n-placeholder="svc_ph_name" aria-describedby="svc-f-name-err">
             <p id="svc-f-name-err" class="field-error hidden" role="alert"></p>
           </div>
           <div>
             <label class="field-label" for="svc-f-port" data-i18n="svc_field_port">Port (z. B. 3000 oder 11434)</label>
-            <input id="svc-f-port" class="input mono" type="number" min="1" max="65535" placeholder="z. B. 3000">
+            <input id="svc-f-port" class="input mono" type="number" min="1" max="65535" placeholder="z. B. 3000" data-i18n-placeholder="svc_ph_port">
           </div>
         </div>
         <div class="form-grid-2">
           <div>
             <label class="field-label" for="svc-f-desc" data-i18n="svc_field_desc">Kurzbeschreibung</label>
-            <input id="svc-f-desc" class="input" type="text" placeholder="z. B. Lokaler KI-Chat &amp; Dokumente">
+            <input id="svc-f-desc" class="input" type="text" placeholder="z. B. Lokaler KI-Chat &amp; Dokumente" data-i18n-placeholder="svc_ph_desc">
           </div>
           <div>
             <label class="field-label" for="svc-f-cat" data-i18n="svc_field_cat">Kategorie</label>
             <select id="svc-f-cat" class="input">
-              <option value="chat">Chat / Oberfläche</option>
-              <option value="llm">LLM-Motor</option>
-              <option value="image">Bild / Video</option>
-              <option value="automation">Automation / Workflow</option>
-              <option value="voice">Stimme / Audio</option>
-              <option value="api">API / Proxy</option>
-              <option value="system">System / Wächter</option>
-              <option value="other">Sonstiges</option>
+              <option value="chat" data-i18n="cat_chat">Chat / Oberfläche</option>
+              <option value="llm" data-i18n="cat_llm">LLM-Motor</option>
+              <option value="image" data-i18n="cat_image">Bild / Video</option>
+              <option value="automation" data-i18n="cat_automation">Automation / Workflow</option>
+              <option value="voice" data-i18n="cat_voice">Stimme / Audio</option>
+              <option value="api" data-i18n="cat_api">API / Proxy</option>
+              <option value="system" data-i18n="cat_system">System / Wächter</option>
+              <option value="other" data-i18n="cat_other">Sonstiges</option>
             </select>
           </div>
         </div>
@@ -1121,35 +1121,35 @@
           <div class="advanced-body form-stack">
             <div class="form-grid-2">
               <div>
-                <label class="field-label" for="svc-f-kind">Typ</label>
+                <label class="field-label" for="svc-f-kind" data-i18n="svc_type_label">Typ</label>
                 <select id="svc-f-kind" class="input">
-                  <option value="url">Web-App / Lokaler Port</option>
-                  <option value="systemd">Systemdienst (Linux systemd)</option>
-                  <option value="docker">Docker-Container</option>
+                  <option value="url" data-i18n="kind_url">Web-App / Lokaler Port</option>
+                  <option value="systemd" data-i18n="kind_systemd_opt">Systemdienst (Linux systemd)</option>
+                  <option value="docker" data-i18n="kind_docker_opt">Docker-Container</option>
                 </select>
               </div>
               <div>
-                <label class="field-label" for="svc-f-health">Health-Pfad</label>
-                <input id="svc-f-health" class="input mono" type="text" placeholder="/ oder /v1/models">
+                <label class="field-label" for="svc-f-health" data-i18n="svc_health_label">Health-Pfad</label>
+                <input id="svc-f-health" class="input mono" type="text" placeholder="/ oder /v1/models" data-i18n-placeholder="svc_health_ph">
               </div>
             </div>
             <div class="form-grid-2">
               <div id="svc-f-unit-wrap">
                 <label class="field-label" for="svc-f-unit">systemd Unit-Name</label>
-                <input id="svc-f-unit" class="input mono" type="text" placeholder="z. B. ollama oder open-webui">
+                <input id="svc-f-unit" class="input mono" type="text" placeholder="z. B. ollama oder open-webui" data-i18n-placeholder="svc_unit_ph">
               </div>
               <div id="svc-f-container-wrap">
                 <label class="field-label" for="svc-f-container">Docker Container-Name</label>
-                <input id="svc-f-container" class="input mono" type="text" placeholder="z. B. open-webui">
+                <input id="svc-f-container" class="input mono" type="text" placeholder="z. B. open-webui" data-i18n-placeholder="svc_container_ph">
               </div>
             </div>
             <div>
-              <label class="field-label" for="svc-f-url">Eigene URL (optional, überschreibt Port)</label>
-              <input id="svc-f-url" class="input" type="text" placeholder="http://… (leer = automatisch über Port)">
+              <label class="field-label" for="svc-f-url" data-i18n="svc_url_label">Eigene URL (optional, überschreibt Port)</label>
+              <input id="svc-f-url" class="input" type="text" placeholder="http://… (leer = automatisch über Port)" data-i18n-placeholder="svc_url_ph">
             </div>
             <label class="check-inline">
               <input id="svc-f-llm" type="checkbox">
-              <span>Ist LLM-Motor (liest aktives Modell aus)</span>
+              <span data-i18n="svc_is_llm">Ist LLM-Motor (liest aktives Modell aus)</span>
             </label>
           </div>
         </details>
@@ -1167,51 +1167,51 @@
     <div class="modal-card">
       <div class="modal-head">
         <div>
-          <h3 id="prof-modal-title">Arbeitsmodus / GPU-Profil</h3>
-          <p class="card-sub">Lege fest, welche Dienste in diesem Profil laufen und welche pausieren</p>
+          <h3 id="prof-modal-title" data-i18n="prof_modal_title">Arbeitsmodus / GPU-Profil</h3>
+          <p class="card-sub" data-i18n="prof_modal_sub">Lege fest, welche Dienste in diesem Profil laufen und welche pausieren</p>
         </div>
-        <button type="button" class="close-btn" data-close="prof-modal" aria-label="Schließen">✕</button>
+        <button type="button" class="close-btn" data-close="prof-modal" aria-label="Schließen" data-i18n-aria="diag_close">✕</button>
       </div>
       <form id="prof-form" class="form-stack">
         <input id="prof-edit-idx" type="hidden" value="-1">
         <div class="form-grid-2">
           <div>
-            <label class="field-label" for="prof-f-name">Profil-Name *</label>
-            <input id="prof-f-name" class="input" type="text" required placeholder="z. B. Chat &amp; Code, Bilder, Video">
+            <label class="field-label" for="prof-f-name" data-i18n="prof_name_label">Profil-Name *</label>
+            <input id="prof-f-name" class="input" type="text" required placeholder="z. B. Chat &amp; Code, Bilder, Video" data-i18n-placeholder="prof_name_ph">
           </div>
           <div>
-            <label class="field-label" for="prof-f-icon">Symbol</label>
+            <label class="field-label" for="prof-f-icon" data-i18n="prof_icon_label">Symbol</label>
             <select id="prof-f-icon" class="input">
-              <option value="chat">Chat / LLM</option>
-              <option value="image">Bild / Video</option>
-              <option value="cpu">Rechenleistung / GPU</option>
-              <option value="voice">Audio / Stimme</option>
-              <option value="flow">Workflow</option>
-              <option value="spark">Allgemein</option>
+              <option value="chat" data-i18n="icon_chat">Chat / LLM</option>
+              <option value="image" data-i18n="icon_image">Bild / Video</option>
+              <option value="cpu" data-i18n="icon_cpu">Rechenleistung / GPU</option>
+              <option value="voice" data-i18n="icon_voice">Audio / Stimme</option>
+              <option value="flow" data-i18n="icon_flow">Workflow</option>
+              <option value="spark" data-i18n="icon_spark">Allgemein</option>
             </select>
           </div>
         </div>
         <div>
-          <label class="field-label" for="prof-f-desc">Beschreibung</label>
-          <input id="prof-f-desc" class="input" type="text" placeholder="Kurze Erklärung für die Hero-Leiste">
+          <label class="field-label" for="prof-f-desc" data-i18n="prof_desc_label">Beschreibung</label>
+          <input id="prof-f-desc" class="input" type="text" placeholder="Kurze Erklärung für die Hero-Leiste" data-i18n-placeholder="prof_desc_ph">
         </div>
         <div class="form-grid-2">
           <div>
-            <label class="field-label">Dienste starten</label>
+            <label class="field-label" data-i18n="prof_starts_label">Dienste starten</label>
             <div id="prof-f-starts" class="check-box-list"></div>
           </div>
           <div>
-            <label class="field-label">Dienste pausieren</label>
+            <label class="field-label" data-i18n="prof_stops_label">Dienste pausieren</label>
             <div id="prof-f-stops" class="check-box-list"></div>
           </div>
         </div>
         <div>
-          <label class="field-label" for="prof-f-cmd">Optionales Umschalt-Skript (fortgeschritten)</label>
-          <input id="prof-f-cmd" class="input mono" type="text" placeholder="Leer lassen für automatisches systemd/Docker-Umschalten">
+          <label class="field-label" for="prof-f-cmd" data-i18n="prof_cmd_label">Optionales Umschalt-Skript (fortgeschritten)</label>
+          <input id="prof-f-cmd" class="input mono" type="text" placeholder="Leer lassen für automatisches systemd/Docker-Umschalten" data-i18n-placeholder="prof_cmd_ph">
         </div>
         <div class="modal-foot">
-          <button type="button" class="btn-subtle" data-close="prof-modal">Abbrechen</button>
-          <button type="submit" class="btn-gold-sm">Übernehmen</button>
+          <button type="button" class="btn-subtle" data-close="prof-modal" data-i18n="switch_cancel">Abbrechen</button>
+          <button type="submit" class="btn-gold-sm" data-i18n="btn_apply">Übernehmen</button>
         </div>
       </form>
     </div>
@@ -1229,10 +1229,10 @@
           <h3 id="qr-modal-title" data-i18n="qr_modal_title">Handy &amp; Tablet verbinden</h3>
           <p class="card-sub" data-i18n="qr_modal_sub">Scanne den QR-Code im gleichen Heimnetz (WLAN) für die mobile App-Ansicht.</p>
         </div>
-        <button class="close-btn" type="button" data-close="qr-modal" aria-label="Schließen">✕</button>
+        <button class="close-btn" type="button" data-close="qr-modal" aria-label="Schließen" data-i18n-aria="diag_close">✕</button>
       </div>
       <div class="qr-body">
-        <div id="qr-svg-box" class="qr-svg-frame" aria-label="QR-Code für lokalen Hub"></div>
+        <div id="qr-svg-box" class="qr-svg-frame" aria-label="QR-Code für lokalen Hub" data-i18n-aria="aria_qr_local"></div>
         <div class="qr-url-row">
           <code id="qr-url-code" class="qr-url-code">http://127.0.0.1:3090</code>
           <button id="btn-copy-qr-url" class="btn-subtle btn-sm" type="button" data-i18n="btn_copy">Kopieren</button>
@@ -1245,7 +1245,7 @@
       <div class="modal-foot">
         <span></span>
         <div class="modal-btns">
-          <button type="button" class="btn-subtle" data-close="qr-modal">Schließen</button>
+          <button type="button" class="btn-subtle" data-close="qr-modal" data-i18n="diag_close">Schließen</button>
         </div>
       </div>
     </div>
@@ -1258,16 +1258,16 @@
           <h3 id="pay-modal-title" data-i18n="support_title">Kallubi unterstützen</h3>
           <p class="card-sub" data-i18n="support_sub">Gefällt dir der Hub? Unterstütze die Weiterentwicklung mit BSV.</p>
         </div>
-        <button class="close-btn" type="button" data-close="pay-modal" aria-label="Schließen">✕</button>
+        <button class="close-btn" type="button" data-close="pay-modal" aria-label="Schließen" data-i18n-aria="diag_close">✕</button>
       </div>
       <div class="qr-body">
-        <div class="pay-amounts" role="group" aria-label="Betrag">
+        <div class="pay-amounts" role="group" aria-label="Betrag" data-i18n-aria="pay_amount_group">
           <button type="button" class="pay-amt active" data-amt="0.01">0.01 BSV</button>
           <button type="button" class="pay-amt" data-amt="0.05">0.05 BSV</button>
           <button type="button" class="pay-amt" data-amt="0.1">0.1 BSV</button>
-          <button type="button" class="pay-amt" data-amt="">Frei</button>
+          <button type="button" class="pay-amt" data-amt="" data-i18n="pay_custom">Frei</button>
         </div>
-        <div id="pay-qr-box" class="qr-svg-frame" aria-label="BSV QR"></div>
+        <div id="pay-qr-box" class="qr-svg-frame" aria-label="BSV QR" data-i18n-aria="aria_bsv_qr"></div>
         <div class="qr-url-row">
           <code id="pay-addr-code" class="qr-url-code">—</code>
           <button id="btn-copy-pay-addr" class="btn-subtle btn-sm" type="button" data-i18n="btn_copy">Kopieren</button>

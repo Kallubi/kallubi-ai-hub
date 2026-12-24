@@ -117,7 +117,7 @@
     if (pollTimer && currentPollMs === ms) return;
     currentPollMs = ms;
     if (pollTimer) clearInterval(pollTimer);
-    pollTimer = setInterval(() => fetchStatus(false), currentPollMs);
+    pollTimer = setInterval(() => { if (isAuthenticated) fetchStatus(false); }, currentPollMs);
   }
 
   function renderThermalCard(cardId, valId, badgeId, subId, tempC, powerW, label) {
@@ -336,7 +336,7 @@
       badgeEl.classList.add('hidden');
     }
     $('host-name').textContent = data.host || 'localhost';
-    $('last-updated').textContent = new Date().toLocaleTimeString('de-DE');
+    $('last-updated').textContent = new Date().toLocaleTimeString(uiLocale());
 
     // Optional Webhook Tab
     const wh = data.webhook || {};
@@ -346,9 +346,9 @@
     if (wh.enabled) {
       whBtn.classList.remove('hidden');
       $('tab-label-webhook').textContent = wh.name || 'Webhook';
-      $('wh-panel-title').textContent = (wh.name || 'Webhook') + ' – Nachricht senden';
-      $('wh-panel-sub').textContent = wh.subtitle || 'Direkt eine Nachricht über dein Webhook-Plugin senden';
-      bentoRightTxt.textContent = 'An ' + (wh.name || 'Webhook') + ' senden';
+      $('wh-panel-title').textContent = tFmt('wh_title_send', { name: wh.name || 'Webhook' });
+      $('wh-panel-sub').textContent = translateDefaultSubtitle(wh.subtitle) || tKey('wh_panel_sub', 'Direkt eine Nachricht über dein Webhook-Plugin senden');
+      bentoRightTxt.textContent = tFmt('wh_bento_send', { name: wh.name || 'Webhook' });
       bentoRightBtn.querySelector('svg').innerHTML = '<path d="M22 2L11 13"/><path d="M22 2L15 22L11 13L2 9L22 2Z"/>';
       bentoRightBtn.dataset.action = 'webhook';
     } else {
@@ -388,7 +388,7 @@
 
     // Hero
     const hw = data.hardware || {};
-    $('hero-hardware').textContent = (hw.display_label || hw.label || 'Lokales System').toUpperCase();
+    $('hero-hardware').textContent = (hw.display_label || hw.label || tKey('hero_local_system', 'Lokales System')).toUpperCase();
     const hb = $('hero-badge');
 
     const profilesBox = $('hero-right-profiles');
@@ -398,13 +398,13 @@
       profilesBox.classList.remove('hidden');
       actionsBox.classList.add('hidden');
       hb.className = 'eyebrow-pill';
-      hb.textContent = activeProfile ? activeProfile.name.toUpperCase() : 'PROFIL BEREIT';
+      hb.textContent = activeProfile ? activeProfile.name.toUpperCase() : tKey('hero_profile_ready', 'PROFIL BEREIT');
       $('hero-title').textContent = activeProfile
-        ? activeProfile.name + ' aktiv'
-        : 'Arbeitsprofil wählen';
+        ? tFmt('hero_profile_active', { name: activeProfile.name })
+        : tKey('hero_profile_choose', 'Arbeitsprofil wählen');
       $('hero-sub').textContent = activeProfile && activeProfile.description
         ? activeProfile.description
-        : 'Wechsle per Klick zwischen deinen konfigurierten GPU- & Arbeitsprofilen.';
+        : tKey('hero_profile_choose_sub', 'Wechsle per Klick zwischen deinen konfigurierten GPU- & Arbeitsprofilen.');
 
       profilesBox.innerHTML = data.profiles.map((p) => {
         const isAct = p.id === data.active_profile_id;
@@ -532,9 +532,9 @@
         const svc = (data.services || []).find((x) => x.id === btn.dataset.pausedSvc);
         const targetProf = (data.profiles || []).find((x) => x.id === btn.dataset.targetProfile);
         pendingSwitchProfileId = btn.dataset.targetProfile;
-        $('profile-modal-title').textContent = (svc ? svc.name : 'Dienst') + ' pausiert';
-        $('profile-modal-sub').textContent = 'Gehört zum Profil „' + (targetProf ? targetProf.name : pendingSwitchProfileId) + '“';
-        $('profile-modal-copy').textContent = 'Möchtest du jetzt mit 1 Klick in das Profil „' + (targetProf ? targetProf.name : pendingSwitchProfileId) + '“ wechseln, damit genügend Grafikspeicher frei ist?';
+        $('profile-modal-title').textContent = tFmt('profile_paused_named', { name: svc ? svc.name : tKey('svc_generic', 'Dienst') });
+        $('profile-modal-sub').textContent = tFmt('profile_belongs', { name: targetProf ? targetProf.name : pendingSwitchProfileId });
+        $('profile-modal-copy').textContent = tFmt('profile_switch_question', { name: targetProf ? targetProf.name : pendingSwitchProfileId });
         const direct = $('profile-direct-link');
         if (btn.dataset.directHref) {
           direct.href = btn.dataset.directHref;
@@ -553,7 +553,7 @@
     $('svc-count').textContent = data.active_count + ' / ' + data.total_count + ' ' + tr('hero_busy', 'aktiv').toLowerCase();
     const listEl = $('services-list');
     if (!data.services || data.services.length === 0) {
-      listEl.innerHTML = '<div class="empty-msg">No services enabled yet. Click "Scan system now" above or add a service in Settings.</div>';
+      listEl.innerHTML = '<div class="empty-msg">' + esc(tKey('services_empty', 'No services enabled yet. Click "Scan system now" above or add a service in Settings.')) + '</div>';
     } else {
       listEl.innerHTML = data.services.map((s) => {
         const st = s.state || 'unknown';
@@ -571,7 +571,7 @@
 
     // Telemetry Bars & Thermal/Power Trio
     const sys = data.system || {};
-    $('uptime-pill').textContent = 'Uptime ' + formatUptime(sys.uptime_s);
+    $('uptime-pill').textContent = tKey('uptime_label', 'Uptime') + ' ' + formatUptime(sys.uptime_s);
 
     const hasVram = hw.vram_pct != null && hw.vram_total_gb != null;
     $('gauge-card-vram').classList.toggle('hidden', !hasVram);
@@ -587,7 +587,7 @@
 
     setBar('bar-cpu', sys.cpu_pct);
     $('pct-cpu').textContent = (sys.cpu_pct || 0) + '%';
-    $('sub-cpu').textContent = 'Load ' + (sys.load_1m || 0) + ' · ' + (sys.cpus || 1) + ' Threads';
+    $('sub-cpu').textContent = tKey('cpu_load_label', 'Load') + ' ' + (sys.load_1m || 0) + ' · ' + (sys.cpus || 1) + ' ' + tKey('cpu_threads_label', 'Threads');
 
     setBar('bar-disk', sys.disk_pct);
     $('pct-disk').textContent = (sys.disk_pct || 0) + '%';
@@ -643,7 +643,7 @@
     } catch (e) {
       if (mySeq !== statusSeq) return;
       $('status-pill').className = 'sidebar-status warn';
-      $('status-pill-text').textContent = 'OFFLINE';
+      $('status-pill-text').textContent = tKey('status_offline', 'OFFLINE');
     } finally {
       if (spin) setTimeout(() => btn.classList.remove('spin'), 320);
     }
@@ -652,7 +652,7 @@
   async function handleProfileSwitch(profileId) {
     if (!profileId) return;
     document.querySelectorAll('[data-switch-profile]').forEach((b) => { b.disabled = true; });
-    showToast('Schalte Profil um…', 'ok');
+    showToast(tKey('toast_switching', 'Schalte Profil um…'), 'ok');
     try {
       const r = await apiFetch('/api/profile/switch', {
         method: 'POST',
@@ -661,13 +661,13 @@
       });
       const res = await r.json();
       if (res.ok) {
-        showToast('Profil erfolgreich umgeschaltet.', 'ok');
+        showToast(tKey('toast_switched', 'Profil erfolgreich umgeschaltet.'), 'ok');
         await fetchStatus(true);
       } else {
-        showToast(res.error || 'Umschalten fehlgeschlagen.', 'err');
+        showToast(res.error ? translateServerMsg(res.error) : tKey('toast_switch_failed', 'Umschalten fehlgeschlagen.'), 'err');
       }
     } catch (e) {
-      showToast('Verbindungsfehler beim Umschalten.', 'err');
+      showToast(tKey('toast_switch_conn_error', 'Verbindungsfehler beim Umschalten.'), 'err');
     } finally {
       document.querySelectorAll('[data-switch-profile]').forEach((b) => { b.disabled = false; });
     }
@@ -676,14 +676,14 @@
   // ==================== DIAGNOSTICS ====================
   async function openDiagnostics() {
     openModal('diag-modal');
-    $('diag-list').innerHTML = '<div class="empty-msg">Prüfe lokale Dienste…</div>';
+    $('diag-list').innerHTML = '<div class="empty-msg">' + esc(tKey('diag_checking', 'Prüfe lokale Dienste…')) + '</div>';
     $('diag-tips').classList.add('hidden');
     try {
       const r = await apiFetch('/api/diagnostics', { cache: 'no-store' });
       const d = await r.json();
-      $('diag-time').textContent = 'Geprüft ' + new Date().toLocaleTimeString('de-DE');
+      $('diag-time').textContent = tFmt('diag_checked_at', { time: new Date().toLocaleTimeString(uiLocale()) });
       if (!d.checks || d.checks.length === 0) {
-        $('diag-list').innerHTML = '<div class="empty-msg">Noch keine aktivierten Dienste vorhanden.</div>';
+        $('diag-list').innerHTML = '<div class="empty-msg">' + esc(tKey('diag_no_services', 'Noch keine aktivierten Dienste vorhanden.')) + '</div>';
       } else {
         $('diag-list').innerHTML = d.checks.map((c) => {
           return '<div class="diag-row"><div class="diag-row-top">'
@@ -691,20 +691,20 @@
             + '<span class="svc-name">' + esc(c.name) + '</span>'
             + (c.port ? '<span class="svc-unit">:' + esc(c.port) + '</span>' : '')
             + '</div>'
-            + '<div class="svc-right"><span class="muted-sm">' + esc(c.detail) + '</span>'
+            + '<div class="svc-right"><span class="muted-sm">' + esc(translateDiagText(c.detail)) + '</span>'
             + '<span class="mono-pill">' + esc(c.ms) + ' ms</span></div></div>'
-            + (c.tip ? '<div class="diag-tip">Tipp: ' + esc(c.tip) + '</div>' : '')
+            + (c.tip ? '<div class="diag-tip">' + esc(tKey('diag_tip_prefix', 'Tipp: ')) + esc(translateDiagText(c.tip)) + '</div>' : '')
             + '</div>';
         }).join('');
       }
       if (d.tips && d.tips.length > 0) {
         $('diag-tips').classList.remove('hidden');
         $('diag-tips').innerHTML = d.tips.map((t) =>
-          '<div class="tip-box"><strong>' + esc(t.title) + '</strong><p>' + esc(t.text) + '</p></div>'
+          '<div class="tip-box"><strong>' + esc(translateDiagText(t.title)) + '</strong><p>' + esc(translateDiagText(t.text)) + '</p></div>'
         ).join('');
       }
     } catch (e) {
-      $('diag-list').innerHTML = '<div class="empty-msg">Diagnose konnte nicht geladen werden.</div>';
+      $('diag-list').innerHTML = '<div class="empty-msg">' + esc(tKey('diag_load_failed', 'Diagnose konnte nicht geladen werden.')) + '</div>';
     }
   }
 
@@ -716,7 +716,7 @@
     if (!msg) return;
     const btn = $('btn-wh-send');
     btn.disabled = true;
-    $('wh-feedback').textContent = 'Sende…';
+    $('wh-feedback').textContent = tKey('wh_sending', 'Sending…');
     try {
       const r = await apiFetch('/api/webhook/send', {
         method: 'POST',
@@ -726,14 +726,14 @@
       const res = await r.json();
       if (res.ok) {
         $('wh-msg').value = '';
-        $('wh-feedback').textContent = 'Gesendet (' + (res.detail || 'OK') + ')';
-        showToast('Nachricht erfolgreich gesendet.', 'ok');
+        $('wh-feedback').textContent = tFmt('wh_sent', { detail: res.detail || 'OK' });
+        showToast(tKey('wh_sent_toast', 'Nachricht erfolgreich gesendet.'), 'ok');
       } else {
-        $('wh-feedback').textContent = res.detail || 'Fehler beim Senden';
-        showToast(res.detail || 'Fehler beim Senden.', 'err');
+        $('wh-feedback').textContent = res.detail ? translateServerMsg(res.detail) : tKey('wh_send_error', 'Fehler beim Senden');
+        showToast(res.detail ? translateServerMsg(res.detail) : tKey('wh_send_error', 'Fehler beim Senden') + '.', 'err');
       }
     } catch (err) {
-      $('wh-feedback').textContent = 'Verbindungsfehler';
+      $('wh-feedback').textContent = tKey('wh_conn_error', 'Connection error');
     } finally {
       btn.disabled = false;
     }
@@ -778,8 +778,8 @@
     const dirty = JSON.stringify(draftConfig) !== savedConfigJson;
     $('save-status-dot').className = 'dot ' + (dirty ? 'inactive' : 'active');
     $('save-status-text').textContent = dirty
-      ? 'Ungespeicherte Änderungen – bitte auf „Einstellungen speichern“ klicken'
-      : 'Alle Änderungen gespeichert';
+      ? tKey('set_unsaved', 'Ungespeicherte Änderungen – bitte auf „Einstellungen speichern“ klicken')
+      : tKey('set_saved', 'Alle Änderungen gespeichert');
   }
 
   async function loadConfigIntoSettings() {
@@ -792,7 +792,7 @@
       renderSettingsForm();
       markDirty();
     } catch (e) {
-      showToast('Konfiguration konnte nicht geladen werden.', 'err');
+      showToast(tKey('toast_config_load_failed', 'Konfiguration konnte nicht geladen werden.'), 'err');
     }
   }
 
@@ -837,7 +837,7 @@
     const list = $('proxy-map-list');
     const entries = Object.entries(draftConfig.proxy_port_map || {});
     if (entries.length === 0) {
-      list.innerHTML = '<div class="muted-sm">Kein Proxy-Mapping aktiv (Standard-Ports werden direkt genutzt).</div>';
+      list.innerHTML = '<div class="muted-sm">' + esc(tKey('proxy_none', 'No proxy mapping active (default ports are used directly).')) + '</div>';
       return;
     }
     list.innerHTML = entries.map(([src, dst], idx) =>
@@ -877,7 +877,7 @@
     const el = $('settings-services-list');
     const svcs = draftConfig.services || [];
     if (svcs.length === 0) {
-      el.innerHTML = '<div class="empty-msg">Noch keine Dienste hinterlegt. Klicke auf „System jetzt neu scannen“ oder „+ Dienst hinzufügen“.</div>';
+      el.innerHTML = '<div class="empty-msg">' + esc(tKey('settings_no_services', '')) + '</div>';
       return;
     }
     el.innerHTML = svcs.map((s, idx) => {
@@ -921,7 +921,7 @@
     const el = $('settings-profiles-list');
     const profs = draftConfig.profiles || [];
     if (profs.length === 0) {
-      el.innerHTML = '<div class="empty-msg">Keine GPU-/Arbeitsprofile angelegt. Das Cockpit bleibt ohne Profil-Umschalter maximal aufgeräumt – oder lege oben eigene Profile an (z. B. Chat, Bilder, Video).</div>';
+      el.innerHTML = '<div class="empty-msg">' + esc(tKey('settings_no_profiles', '')) + '</div>';
       return;
     }
     el.innerHTML = profs.map((p, idx) => {
@@ -960,7 +960,7 @@
       icon: 'chat', show_in_quick: true, enabled: true, is_llm: false, profile_id: '',
     } : draftConfig.services[idx];
 
-    $('svc-modal-title').textContent = isNew ? 'Neuen Dienst hinzufügen' : 'Dienst bearbeiten';
+    $('svc-modal-title').textContent = isNew ? tKey('svc_modal_new', 'Neuen Dienst hinzufügen') : tKey('svc_modal_edit', 'Dienst bearbeiten');
     $('svc-edit-idx').value = String(idx);
     $('svc-f-name').value = s.name || '';
     $('svc-f-kind').value = s.kind || 'url';
@@ -1036,7 +1036,7 @@
   function openProfileModal(idx) {
     const isNew = idx < 0;
     const p = isNew ? { id: '', name: '', icon: 'spark', description: '', start_services: [], stop_services: [], command: '' } : draftConfig.profiles[idx];
-    $('prof-modal-title').textContent = isNew ? 'Neues Profil anlegen' : 'Profil bearbeiten';
+    $('prof-modal-title').textContent = isNew ? tKey('prof_modal_new', 'Neues Profil anlegen') : tKey('prof_modal_edit', 'Profil bearbeiten');
     $('prof-edit-idx').value = String(idx);
     $('prof-f-name').value = p.name || '';
     $('prof-f-icon').value = p.icon || 'spark';
@@ -1047,7 +1047,7 @@
     const renderChecks = (boxId, selected) => {
       const box = $(boxId);
       if (svcs.length === 0) {
-        box.innerHTML = '<div class="muted-sm">Erst Dienste anlegen</div>';
+        box.innerHTML = '<div class="muted-sm">' + esc(tKey('prof_add_services_first', 'Erst Dienste anlegen')) + '</div>';
         return;
       }
       box.innerHTML = svcs.map((s) =>
@@ -1093,19 +1093,19 @@
     if (!draftConfig) await loadConfigIntoSettings();
     const btn = $('btn-run-discover');
     btn.disabled = true;
-    showToast('Scanne lokale Ports, systemd, Docker & Hardware…', 'ok');
+    showToast(tKey('discover_scanning', 'Scanne lokale Ports, systemd, Docker & Hardware…'), 'ok');
     try {
       const r = await apiFetch('/api/discover', { cache: 'no-store' });
       const d = await r.json();
       lastDiscovery = d;
       $('discover-result').classList.remove('hidden');
-      $('discover-summary').textContent = 'Hardware: ' + (d.hardware ? d.hardware.label : '—')
-        + ' · ' + (d.services ? d.services.length : 0) + ' Dienste gefunden'
-        + (d.profiles && d.profiles.length ? ' · ' + d.profiles.length + ' GPU-Profile vorgeschlagen' : '');
+      $('discover-summary').textContent = tKey('discover_hw', 'Hardware') + ': ' + (d.hardware ? d.hardware.label : '—')
+        + ' · ' + tFmt('discover_found', { n: d.services ? d.services.length : 0 })
+        + (d.profiles && d.profiles.length ? ' · ' + tFmt('discover_profiles', { n: d.profiles.length }) : '');
 
       const list = $('discover-list');
       if (!d.services || d.services.length === 0) {
-        list.innerHTML = '<div class="empty-msg">Keine laufenden Standard-KI-Dienste auf diesem Host gefunden. Du kannst jederzeit unten über „+ Dienst hinzufügen“ eigene Tools eintragen.</div>';
+        list.innerHTML = '<div class="empty-msg">' + esc(tKey('discover_none', '')) + '</div>';
       } else {
         list.innerHTML = d.services.map((s, idx) =>
           '<label class="discover-row">'
@@ -1116,7 +1116,7 @@
         ).join('');
       }
     } catch (e) {
-      showToast('Auto-Erkennung fehlgeschlagen.', 'err');
+      showToast(tKey('discover_scan_failed', 'Auto-Erkennung fehlgeschlagen.'), 'err');
     } finally {
       btn.disabled = false;
     }
@@ -1146,13 +1146,13 @@
         renderSettingsForm();
         markDirty();
         $('discover-result').classList.add('hidden');
-        showToast('Erkannte Dienste übernommen & gespeichert.', 'ok');
+        showToast(tKey('discover_applied', 'Erkannte Dienste übernommen & gespeichert.'), 'ok');
         fetchStatus(true);
       } else {
-        showToast(res.error || 'Übernehmen fehlgeschlagen.', 'err');
+        showToast(res.error ? translateServerMsg(res.error) : tKey('discover_apply_failed', 'Übernehmen fehlgeschlagen.'), 'err');
       }
     } catch (e) {
-      showToast('Verbindungsfehler beim Übernehmen.', 'err');
+      showToast(tKey('discover_apply_conn_error', 'Verbindungsfehler beim Übernehmen.'), 'err');
     }
   });
 
@@ -1183,7 +1183,7 @@
 
   $('btn-reset-settings').addEventListener('click', () => {
     loadConfigIntoSettings();
-    showToast('Änderungen verworfen.', 'ok');
+    showToast(tKey('toast_discarded', 'Änderungen verworfen.'), 'ok');
   });
 
   $('btn-save-settings').addEventListener('click', async () => {
@@ -1201,13 +1201,13 @@
         savedConfigJson = JSON.stringify(draftConfig);
         renderSettingsForm();
         markDirty();
-        showToast('Einstellungen gespeichert.', 'ok');
+        showToast(tKey('toast_saved', 'Einstellungen gespeichert.'), 'ok');
         await fetchStatus(true);
       } else {
-        showToast(res.error || 'Speichern fehlgeschlagen.', 'err');
+        showToast(res.error ? translateServerMsg(res.error) : tKey('toast_save_failed', 'Speichern fehlgeschlagen.'), 'err');
       }
     } catch (e) {
-      showToast('Verbindungsfehler beim Speichern.', 'err');
+      showToast(tKey('toast_save_conn_error', 'Verbindungsfehler beim Speichern.'), 'err');
     } finally {
       btn.disabled = false;
     }
@@ -1267,7 +1267,32 @@
 
   window.addEventListener('kallubi:langchange', () => {
     if (lastStatus) renderStatus(lastStatus);
-    if (draftConfig) renderSettingsServices();
+    if (draftConfig) {
+      renderSettingsServices();
+      if (typeof renderSettingsProfiles === 'function') renderSettingsProfiles();
+      if (typeof markDirty === 'function') markDirty();
+    }
+    if (typeof loadLocalModels === 'function') loadLocalModels();
+    if (typeof loadTelemetryHistory === 'function') loadTelemetryHistory();
+    if (typeof loadRemoteAccess === 'function') loadRemoteAccess();
+    try {
+      if (typeof loadFilesRoots === 'function' && $('files-root-select')) {
+        const keepRoot = currentFileRoot, keepPath = currentFilePath, keepPreview = currentPreviewPath;
+        Promise.resolve(loadFilesRoots()).then(() => {
+          if (keepRoot !== undefined && keepRoot !== null && $('files-root-select') && [...$('files-root-select').options].some((o) => o.value === String(keepRoot))) {
+            $('files-root-select').value = String(keepRoot);
+            return loadDirectory(String(keepRoot), keepPath || '').then(() => { if (keepPreview && typeof loadFilePreview === 'function') return loadFilePreview(String(keepRoot), keepPreview); });
+          }
+        }).catch(() => {});
+      }
+      if (typeof loadSelectedLogs === 'function' && $('logs-viewer-box') && $('logs-viewer-box').textContent.trim() && $('logs-viewer-box').textContent.trim() !== '—') loadSelectedLogs();
+      if (typeof loadQuickActions === 'function') loadQuickActions();
+      if (typeof loadTerminalStatus === 'function') loadTerminalStatus();
+      if (typeof loadSchedule === 'function') loadSchedule();
+      if (typeof loadDiagnosticReport === 'function' && $('report-preview-box') && $('report-preview-box').textContent.trim()) loadDiagnosticReport();
+      if (typeof renderProxyMap === 'function' && draftConfig) renderProxyMap();
+      if (typeof updateWriteUiState === 'function') updateWriteUiState(currentDirWritable);
+    } catch (e) {}
   });
 
   if ($('set-poll-interval')) {
@@ -1310,7 +1335,7 @@
       if (!txt) return;
       try {
         await navigator.clipboard.writeText(txt);
-        showToast('URL kopiert', 'ok');
+        showToast(tKey('toast_url_copied', 'URL kopiert'), 'ok');
       } catch (e) {
         showToast(txt, 'ok');
       }
@@ -1332,7 +1357,7 @@
   if ($('btn-open-support')) $('btn-open-support').addEventListener('click', () => { setDrawerOpen(false); renderPay(); openModal('pay-modal'); });
   if ($('btn-copy-pay-addr')) $('btn-copy-pay-addr').addEventListener('click', async () => {
     const a = payAddress(); if (!a) return;
-    try { await navigator.clipboard.writeText(a); showToast('Adresse kopiert', 'ok'); } catch (e) { showToast(a, 'ok'); }
+    try { await navigator.clipboard.writeText(a); showToast(tKey('toast_addr_copied', 'Adresse kopiert'), 'ok'); } catch (e) { showToast(a, 'ok'); }
   });
   function syncSupportBtn() { if ($('btn-open-support')) $('btn-open-support').classList.toggle('hidden', !payAddress()); }
   setInterval(syncSupportBtn, 1500);
@@ -1344,8 +1369,166 @@
   }
 
   // ==================== v1.1.0 AUTH OVERLAY & SESSION BOOT ====================
+
+  function uiLang() {
+    return (window.KallubiI18n && window.KallubiI18n.getLang) ? window.KallubiI18n.getLang() : 'de';
+  }
+  function translateAlertText(txt) {
+    const v = String(txt || '');
+    if (!v || uiLang() !== 'de') return v;
+    let m;
+    if ((m = v.match(/^GPU Temperature High \((.+) °C\)$/))) return 'GPU-Temperatur hoch (' + m[1] + ' °C)';
+    if ((m = v.match(/^GPU temperature reached (.+) °C \(threshold: (.+) °C\)\.$/))) return 'GPU-Temperatur hat ' + m[1] + ' °C erreicht (Schwelle: ' + m[2] + ' °C).';
+    if ((m = v.match(/^Disk Space High on (.+) \((.+)%\)$/))) return 'Wenig Speicherplatz auf ' + m[1] + ' (' + m[2] + ' %)';
+    if ((m = v.match(/^Volume (.+) is (.+)% full \(threshold: (.+)%\)\.$/))) return 'Laufwerk ' + m[1] + ' ist zu ' + m[2] + ' % belegt (Schwelle: ' + m[3] + ' %).';
+    return v;
+  }
+  const REPORT_DE = [
+    ['# Kallubi AI Hub Diagnostic Report (Anonymized)', '# Kallubi AI Hub Diagnosebericht (anonymisiert)'],
+    ['- **Hub Version:**', '- **Hub-Version:**'],
+    ['- **Generated:**', '- **Erstellt:**'],
+    ['- **OS / Arch:**', '- **OS / Architektur:**'],
+    ['(Vendor: ', '(Hersteller: '],
+    [', VRAM: ', ', VRAM: '],
+    ['- **Thermals / Power:**', '- **Temperaturen / Leistung:**'],
+    ['Power ', 'Leistung '],
+    ['- **Security Posture:**', '- **Sicherheitsstatus:**'],
+    ['Auth=configured', 'Anmeldung=eingerichtet'],
+    ['Writes=enabled', 'Schreiben=aktiviert'],
+    ['Writes=disabled', 'Schreiben=deaktiviert'],
+    ['Terminal=enabled', 'Terminal=aktiviert'],
+    ['Terminal=disabled', 'Terminal=deaktiviert'],
+    ['Night Schedule=enabled', 'Nachtplan=aktiviert'],
+    ['Night Schedule=disabled', 'Nachtplan=deaktiviert'],
+    ['## Disks', '## Laufwerke'],
+    ['## Services', '## Dienste'],
+    ['## Active Alerts', '## Aktive Warnungen'],
+    ['## Recent Audit Events (Redacted)', '## Letzte Audit-Ereignisse (geschwärzt)'],
+    ['- None configured', '- Keine eingerichtet'],
+    ['- None active', '- Keine aktiv'],
+    ['- No recent audit entries', '- Keine aktuellen Audit-Einträge'],
+  ];
+  function localizeReport(md) {
+    let out = String(md || '');
+    out = out.split('\n').map((ln) => { const q = ln.lastIndexOf(' | '); return (ln.startsWith('- ') && ln.split(' | ').length >= 5) ? ln.slice(0, q + 3) + translateAuditDetail(ln.slice(q + 3)) : ln; }).join('\n');
+    if (uiLang() !== 'de') return out;
+    REPORT_DE.forEach(([a, b]) => { out = out.split(a).join(b); });
+    out = out.replace(/\[(WARNING|CRITICAL)\] GPU Temperature High \(([^)]+)\)/g, (x, sev, t) => '[' + (sev === 'WARNING' ? 'WARNUNG' : 'KRITISCH') + '] GPU-Temperatur hoch (' + t + ')');
+    out = out.replace(/\[(WARNING|CRITICAL)\] Disk Space High on (\S+) \(([^)]+)\)/g, (x, sev, mnt, pct) => '[' + (sev === 'WARNING' ? 'WARNUNG' : 'KRITISCH') + '] Wenig Speicherplatz auf ' + mnt + ' (' + pct + ')');
+    return out;
+  }
+
+
+  // Server responses are English; translate known messages when the UI is German.
+  const SERVER_MSG_DE = [
+    ['Origin validation failed', 'Ursprungsprüfung fehlgeschlagen'],
+    ['Too many failed login attempts.', 'Zu viele fehlgeschlagene Anmeldeversuche.'],
+    ['Not found', 'Nicht gefunden'],
+    ['Method not allowed', 'Methode nicht erlaubt'],
+    ['systemctl is not available on this system', 'systemctl ist auf diesem System nicht verfügbar'],
+    ['Times must be in HH:MM (24h) format', 'Uhrzeiten müssen im Format HH:MM (24 h) angegeben werden'],
+    ['Target folder is read-only (not in writable_dirs)', 'Zielordner ist schreibgeschützt (nicht in writable_dirs)'],
+    ['Target folder does not exist', 'Zielordner existiert nicht'],
+    ['Service target is not whitelisted', 'Dienst ist nicht auf der Whitelist'],
+    ['Profile ID missing', 'Profil-ID fehlt'],
+    ['Permission denied on host filesystem', 'Zugriff auf dem Host-Dateisystem verweigert'],
+    ['Permission denied', 'Zugriff verweigert'],
+    ['Path traversal blocked', 'Pfadwechsel außerhalb des Ordners blockiert'],
+    ['Overwriting symlinks is blocked', 'Überschreiben von Symlinks ist blockiert'],
+    ['Only whitelisted systemd or Docker services can be restarted', 'Nur freigegebene systemd- oder Docker-Dienste können neu gestartet werden'],
+    ['Missing file field in multipart upload', 'Dateifeld im Upload fehlt'],
+    ['Invalid schedule payload', 'Ungültige Zeitplan-Daten'],
+    ['Invalid password.', 'Ungültiges Passwort.'],
+    ['Invalid or missing CSRF token', 'CSRF-Token ungültig oder fehlt'],
+    ['Invalid base64 data', 'Ungültige Base64-Daten'],
+    ['Invalid JSON upload', 'Ungültiger JSON-Upload'],
+    ['Initial password setup required', 'Erstes Passwort muss eingerichtet werden'],
+    ['Hub password is already configured', 'Hub-Passwort ist bereits eingerichtet'],
+    ['Folder is read-only (not in writable_dirs)', 'Ordner ist schreibgeschützt (nicht in writable_dirs)'],
+    ['File uploads are disabled by default (enable in Settings -> Security).', 'Datei-Uploads sind standardmäßig deaktiviert (aktivieren unter Einstellungen → Sicherheit).'],
+    ['File not found', 'Datei nicht gefunden'],
+    ['File exceeds 20 MB download limit', 'Datei überschreitet das Download-Limit von 20 MB'],
+    ['File editing is disabled by default (enable in Settings -> Security).', 'Dateibearbeitung ist standardmäßig deaktiviert (aktivieren unter Einstellungen → Sicherheit).'],
+    ['Empty upload body', 'Leerer Upload'],
+    ['Docker CLI is not available on this system', 'Docker-CLI ist auf diesem System nicht verfügbar'],
+    ['Current password is incorrect', 'Aktuelles Passwort ist falsch'],
+    ['Content must be text', 'Inhalt muss Text sein'],
+    ['Cannot overwrite a directory', 'Ein Ordner kann nicht überschrieben werden'],
+    ['Binary content not allowed in text editor', 'Binärinhalt ist im Texteditor nicht erlaubt'],
+    ['Authentication required', 'Anmeldung erforderlich'],
+    ['Action not allowed', 'Aktion nicht erlaubt'],
+    ['Action is not whitelisted', 'Aktion ist nicht freigegeben'],
+    ['ttyd is not installed on this system.', 'ttyd ist auf diesem System nicht installiert.'],
+    ['ttyd exited immediately on start.', 'ttyd wurde direkt nach dem Start beendet.'],
+    ['Sensitive file blocked', 'Sensible Datei blockiert'],
+    ['Webhook is disabled', 'Webhook ist deaktiviert'],
+    ['Webhook not configured', 'Webhook ist nicht konfiguriert'],
+  ];
+  function translateServerMsg(msg) {
+    let v = String(msg == null ? '' : msg);
+    if (!v) return v;
+    if (uiLang() !== 'de') {
+      const de2en = [
+        ['Webhook-Plugin ist in den Einstellungen deaktiviert.', 'Webhook plugin is disabled in Settings.'],
+        ['Bitte eine Nachricht eingeben.', 'Please enter a message.'],
+        ['Notify-Skript nicht gefunden oder nicht ausführbar.', 'Notify script not found or not executable.'],
+        ['Gesendet.', 'Sent.'],
+        ['Bitte zuerst eine gueltige Webhook-URL in den Einstellungen hinterlegen.', 'Please set a valid webhook URL in Settings first.'],
+      ];
+      for (const [de, en] of de2en) { if (v === de) return en; }
+      return v.replace(/^Skript-Fehler \(Code (\d+)\)$/, 'Script error (code $1)').replace(/^Webhook antwortete mit HTTP (\d+)$/, 'Webhook responded with HTTP $1').replace(/^Verbindungsfehler: /, 'Connection error: ');
+    }
+    for (const [en, de] of SERVER_MSG_DE) { if (v === en || v.startsWith(en)) return de + v.slice(en.length); }
+    let out = v;
+    SERVER_MSG_DE.forEach(([en, de]) => { out = out.split(en).join(de); });
+    return out.replace(/File exceeds upload limit \((\d+) MB\)\./, 'Datei überschreitet das Upload-Limit ($1 MB).');
+  }
+
   function tKey(k, fallback) {
     return (window.KallubiI18n && window.KallubiI18n.t) ? window.KallubiI18n.t(k) : (fallback || k);
+  }
+
+  function uiLocale() {
+    const l = (window.KallubiI18n && window.KallubiI18n.getLang) ? window.KallubiI18n.getLang() : 'de';
+    return l === 'en' ? 'en-GB' : l;
+  }
+  function tFmt(key, vars, fallback) {
+    let s = tKey(key, fallback || key);
+    Object.keys(vars || {}).forEach((k) => { s = s.split('{' + k + '}').join(String(vars[k])); });
+    return s;
+  }
+  function translateDefaultSubtitle(sub) {
+    const v = String(sub || '').trim();
+    if (!v) return '';
+    const defaults = ['Nachrichten & Ereignisse per Webhook senden', 'Nachrichten & Aufgaben direkt per Webhook senden', 'Direkt eine Nachricht über dein Webhook-Plugin senden', 'Direkt eine Nachricht oder Aufgabe über dein verbundenes Webhook-Plugin senden'];
+    if (defaults.includes(v)) return tKey('wh_default_subtitle', v);
+    return v;
+  }
+  // Server-side diagnostics texts are German; translate known phrases for other UI languages.
+  function translateDiagText(txt) {
+    const v = String(txt || '');
+    if (!v) return v;
+    const lang = (window.KallubiI18n && window.KallubiI18n.getLang) ? window.KallubiI18n.getLang() : 'de';
+    if (lang === 'de') return v;
+    let m;
+    if (v === 'Dienst aktiv') return tKey('diag_detail_active', v);
+    if (v === 'Port erreichbar (TCP)') return tKey('diag_detail_tcp', v);
+    if (v === 'Nicht erreichbar / pausiert') return tKey('diag_detail_unreachable', v);
+    if (v === 'Noch keine Dienste eingerichtet') return tKey('diag_tip_none_title', v);
+    if (v.startsWith("Klicke in den Einstellungen auf 'System jetzt neu scannen'")) return tKey('diag_tip_none_text', v);
+    if (v.startsWith('Tipp fuer Open WebUI')) return tKey('diag_tip_owui_title', v);
+    if (v.startsWith('Falls Open WebUI Ollama nicht findet')) return tKey('diag_tip_owui_text', v);
+    if (v === 'CPU Mode detected') return tKey('diag_tip_cpu_title', v);
+    if (v.startsWith('Es wurde keine dedizierte GPU')) return tKey('diag_tip_cpu_text', v);
+    if (v.startsWith('Moeglicherweise durch ein anderes GPU-Profil')) return tKey('diag_tip_profile', v);
+    if ((m = v.match(/^Status: (.+)$/))) return tFmt('diag_detail_status', { state: m[1] });
+    if ((m = v.match(/^Aktiv \(HTTP (\d+), geschuetzt\)$/))) return tFmt('diag_detail_protected', { status: m[1] });
+    if ((m = v.match(/^Modell: (.+)$/))) return tFmt('diag_detail_model', { model: m[1] });
+    if ((m = v.match(/^Pruefe mit: systemctl status (.+)$/))) return tFmt('diag_tip_check_unit', { unit: m[1] });
+    if ((m = v.match(/^Dienst laeuft nicht\. Pruefe im Terminal: systemctl status (.+)$/))) return tFmt('diag_tip_systemd', { unit: m[1] });
+    if ((m = v.match(/^Container laeuft nicht\. Pruefe im Terminal: docker logs --tail 30 (.+)$/))) return tFmt('diag_tip_docker', { name: m[1] });
+    if ((m = v.match(/^Auf Port :(\d+) antwortet nichts\. Ist die Anwendung gestartet\?$/))) return tFmt('diag_tip_port', { port: m[1] });
+    return v;
   }
   function showAuthOverlay(mode) {
     authMode = mode === 'setup' ? 'setup' : 'login';
@@ -1454,7 +1637,7 @@
       const d = await r.json();
       if (typeof updateWriteUiState === 'function' && d && typeof d.writable === 'boolean') updateWriteUiState(d.writable);
       if (!r.ok || !d.ok) {
-        if (listEl) listEl.innerHTML = '<div class="v11-empty">' + esc(d.error || 'Error') + '</div>';
+        if (listEl) listEl.innerHTML = '<div class="v11-empty">' + esc(d.error ? translateServerMsg(d.error) : tKey('generic_error', 'Error')) + '</div>';
         return;
       }
       const rows = [];
@@ -1471,7 +1654,7 @@
         }
       });
       if (listEl) {
-        listEl.innerHTML = rows.join('') || '<div class="v11-empty">Empty folder</div>';
+        listEl.innerHTML = rows.join('') || '<div class="v11-empty">' + esc(tKey('files_folder_empty', 'Empty folder')) + '</div>';
         listEl.querySelectorAll('[data-dir]').forEach((btn) => btn.addEventListener('click', () => loadDirectory(currentFileRoot, btn.dataset.dir)));
         listEl.querySelectorAll('[data-file]').forEach((btn) => btn.addEventListener('click', () => loadFilePreview(currentFileRoot, btn.dataset.file)));
       }
@@ -1489,7 +1672,7 @@
     try {
       const r = await apiFetch('/api/files/content?root=' + encodeURIComponent(rootId) + '&path=' + encodeURIComponent(relPath));
       const d = await r.json();
-      if (!r.ok || !d.ok) { if (box) box.textContent = d.error || 'Access denied'; return; }
+      if (!r.ok || !d.ok) { if (box) box.textContent = d.error ? translateServerMsg(d.error) : tKey('logs_access_denied', 'Access denied'); return; }
       currentPreviewPath = relPath;
       currentPreviewText = d.is_binary ? '' : (d.content || '');
       if ($('file-editor-box')) $('file-editor-box').classList.add('hidden');
@@ -1498,9 +1681,9 @@
       if ($('btn-file-cancel')) $('btn-file-cancel').classList.add('hidden');
       if ($('btn-file-edit')) $('btn-file-edit').classList.toggle('hidden', !(currentDirWritable && !d.is_binary && !d.truncated));
       if (d.is_binary) {
-        if (box) box.textContent = '[Binary file · ' + d.size + ' bytes — use Download]';
+        if (box) box.textContent = tFmt('files_binary', { size: d.size }, '[Binary file · {size} bytes — use Download]');
       } else {
-        if (box) box.textContent = d.content + (d.truncated ? '\n\n[Truncated at 256 KB]' : '');
+        if (box) box.textContent = d.content + (d.truncated ? '\n\n' + tKey('files_truncated', '[Truncated at 256 KB]') : '');
       }
     } catch (e) { if (box) box.textContent = String(e); }
   }
@@ -1513,7 +1696,7 @@
       const r = await apiFetch('/api/logs');
       const d = await r.json();
       const sources = (d && d.sources) || [];
-      if (sel) sel.innerHTML = sources.map((s) => '<option value="' + esc(s.id) + '">' + esc(s.name) + '</option>').join('');
+      if (sel) sel.innerHTML = sources.map((s) => '<option value="' + esc(s.id) + '">' + esc(s.id === 'hub-audit' ? tKey('logs_hub_audit', s.name) : s.name) + '</option>').join('');
       if (sources.length > 0) await loadSelectedLogs();
     } catch (e) {}
   }
@@ -1525,7 +1708,7 @@
     try {
       const r = await apiFetch('/api/logs?source=' + encodeURIComponent(sel.value) + '&lines=' + encodeURIComponent(linesSel ? linesSel.value : '100'));
       const d = await r.json();
-      if (box) box.textContent = d.ok ? (d.text || '') : (d.error || 'Error');
+      if (box) { let lt = d.text || ''; if (d.ok && uiLang() === 'de' && (($('logs-source-select') && $('logs-source-select').value) || '') === 'hub-audit') lt = lt.split('\n').map((ln) => { const i = ln.lastIndexOf('  '); return i > 0 ? ln.slice(0, i + 2) + translateAuditDetail(ln.slice(i + 2)) : ln; }).join('\n'); box.textContent = d.ok ? lt : (d.error ? translateServerMsg(d.error) : tKey('generic_error', 'Error')); }
     } catch (e) { if (box) box.textContent = String(e); }
   }
   if ($('btn-logs-load')) $('btn-logs-load').addEventListener('click', loadSelectedLogs);
@@ -1550,10 +1733,47 @@
       renderAuditTable(d.audit || []);
     } catch (e) {}
   }
+  const AUDIT_DETAIL_DE = [
+    ['Writes disabled', 'Schreiben deaktiviert'],
+    ['ttyd not installed', 'ttyd nicht installiert'],
+    ['ttyd exited immediately', 'ttyd sofort beendet'],
+    ['systemctl unavailable', 'systemctl nicht verfügbar'],
+    ['single-client opt-in terminal started', 'Opt-in-Terminal für einen Client gestartet'],
+    ['docker unavailable', 'Docker nicht verfügbar'],
+    ['Symlink overwrite blocked', 'Überschreiben von Symlink blockiert'],
+    ['Size limit exceeded', 'Größenlimit überschritten'],
+    ['Session created', 'Sitzung erstellt'],
+    ['Session cleared', 'Sitzung beendet'],
+    ['Service not in whitelist', 'Dienst nicht auf der Whitelist'],
+    ['Service kind not restartable', 'Diensttyp kann nicht neu gestartet werden'],
+    ['Path escape blocked', 'Pfad außerhalb des Ordners blockiert'],
+    ['Password updated', 'Passwort aktualisiert'],
+    ['Not in writable_dirs', 'Nicht in writable_dirs'],
+    ['Directory not in writable_dirs', 'Ordner nicht in writable_dirs'],
+    ['Non-whitelisted service', 'Nicht freigegebener Dienst'],
+    ['Missing or invalid CSRF token', 'CSRF-Token fehlt oder ungültig'],
+    ['Invalid password', 'Ungültiges Passwort'],
+    ['Initial password configured', 'Erstes Passwort eingerichtet'],
+    ['Current password mismatch', 'Aktuelles Passwort stimmt nicht'],
+    ['Config updated', 'Konfiguration aktualisiert'],
+    ['Action not whitelisted', 'Aktion nicht freigegeben'],
+  ];
+  function translateAuditDetail(d) {
+    const v = String(d || '');
+    if (!v || uiLang() !== 'de') return v;
+    for (const [en, de] of AUDIT_DETAIL_DE) { if (v === en) return de; }
+    let m;
+    if ((m = v.match(/^(\d+)\/(\d+) checks ok$/))) return m[1] + '/' + m[2] + ' Prüfungen ok';
+    if ((m = v.match(/^(\d+) services$/))) return m[1] + ' Dienste';
+    if ((m = v.match(/^(\d+) bytes$/))) return m[1] + ' Bytes';
+    if ((m = v.match(/^(\d+) lines$/))) return m[1] + ' Zeilen';
+    if ((m = v.match(/^Rate limited \((\d+)s\)$/))) return 'Ratenlimit (' + m[1] + ' s)';
+    return v;
+  }
   function renderAuditTable(entries) {
     const tb = $('audit-tbody');
     if (!tb) return;
-    tb.innerHTML = entries.slice().reverse().map((e) => '<tr><td class="mono">' + esc(e.ts || '') + '</td><td class="mono">' + esc(e.action || '') + '</td><td class="mono">' + esc(e.target || '') + '</td><td>' + esc(e.result || '') + '</td><td>' + esc(e.detail || '') + '</td></tr>').join('') || '<tr><td colspan="5">—</td></tr>';
+    tb.innerHTML = entries.slice().reverse().map((e) => '<tr><td class="mono">' + esc(e.ts || '') + '</td><td class="mono">' + esc(e.action || '') + '</td><td class="mono">' + esc(e.target || '') + '</td><td>' + esc(e.result || '') + '</td><td>' + esc(translateAuditDetail(e.detail)) + '</td></tr>').join('') || '<tr><td colspan="5">—</td></tr>';
   }
   async function runQuickAction(action, target) {
     if (action === 'service_restart' && !window.confirm(tKey('actions_confirm_restart'))) return;
@@ -1569,7 +1789,7 @@
         box.classList.remove('hidden');
         box.textContent = d.logs ? d.logs.text : JSON.stringify(d, null, 2);
       }
-      showToast(d.ok ? 'Action completed' : (d.error || 'Action failed'), d.ok ? 'ok' : 'err');
+      showToast(d.ok ? tKey('toast_action_done', 'Action completed') : (d.error ? translateServerMsg(d.error) : tKey('toast_action_failed', 'Action failed')), d.ok ? 'ok' : 'err');
       loadQuickActions();
     } catch (e) { showToast(String(e), 'err'); }
   }
@@ -1611,7 +1831,7 @@
         const r = await apiFetch('/api/terminal/start', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
         const d = await r.json();
         renderTerminalState(d);
-        if (!d.ok) showToast(d.error || tKey('term_missing_ttyd'), 'err');
+        if (!d.ok) showToast(d.error ? translateServerMsg(d.error) : tKey('term_missing_ttyd'), 'err');
       } catch (e) { showToast(String(e), 'err'); }
     });
   }
@@ -1659,8 +1879,8 @@
     }
     box.innerHTML = alerts.map((a) => (
       '<div class="alert-item ' + (a.severity === 'critical' ? 'critical' : 'warning') + '">' +
-      '<div><strong>' + esc(tKey('alerts_banner_title') || 'Hardware Alert') + ':</strong> ' + esc(a.title) +
-      ' <span class="muted-sm">(' + esc(a.detail || '') + ')</span></div>' +
+      '<div><strong>' + esc(tKey('alerts_banner_title') || 'Hardware Alert') + ':</strong> ' + esc(translateAlertText(a.title)) +
+      ' <span class="muted-sm">(' + esc(translateAlertText(a.detail || '')) + ')</span></div>' +
       '</div>'
     )).join('');
     box.classList.remove('hidden');
@@ -1784,7 +2004,7 @@
     $('btn-remote-copy').addEventListener('click', async () => {
       const txt = $('remote-url-text') ? $('remote-url-text').textContent : '';
       if (txt && navigator.clipboard) {
-        try { await navigator.clipboard.writeText(txt); showToast('URL copied', 'ok'); } catch (e) {}
+        try { await navigator.clipboard.writeText(txt); showToast(tKey('toast_url_copied', 'URL copied'), 'ok'); } catch (e) {}
       }
     });
   }
@@ -1815,7 +2035,7 @@
         showToast((tKey('files_upload_ok') || 'File uploaded') + ': ' + d.name, 'ok');
         await loadDirectory(currentFileRoot, currentFilePath);
       } else {
-        showToast(d.error || 'Upload failed', 'err');
+        showToast(d.error ? translateServerMsg(d.error) : tKey('toast_upload_failed', 'Upload failed'), 'err');
       }
     } catch (e) { showToast(String(e), 'err'); }
   }
@@ -1878,7 +2098,7 @@
           if ($('btn-file-cancel')) $('btn-file-cancel').click();
           showToast(tKey('files_save_ok') || 'File saved', 'ok');
         } else {
-          showToast(d.error || 'Save failed', 'err');
+          showToast(d.error ? translateServerMsg(d.error) : tKey('toast_file_save_failed', 'Save failed'), 'err');
         }
       } catch (e) { showToast(String(e), 'err'); }
     });
@@ -1889,15 +2109,31 @@
     try {
       const r = await apiFetch('/api/report');
       const d = await r.json();
-      if (d && d.ok) $('report-preview-box').textContent = d.report || '';
+      if (d && d.ok) $('report-preview-box').textContent = localizeReport(d.report || '');
     } catch (e) {}
   }
   if ($('btn-report-gen')) $('btn-report-gen').addEventListener('click', loadDiagnosticReport);
+  if ($('btn-report-dl')) {
+    $('btn-report-dl').addEventListener('click', async (ev) => {
+      if (uiLang() !== 'de') return;
+      ev.preventDefault();
+      try {
+        const r = await apiFetch('/api/report');
+        const d = await r.json();
+        const blob = new Blob([localizeReport((d && d.report) || '')], { type: 'text/markdown;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = (d && d.filename) || 'kallubi-ai-hub-diagnostic-report.md';
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 2000);
+      } catch (e) {}
+    });
+  }
   if ($('btn-report-copy')) {
     $('btn-report-copy').addEventListener('click', async () => {
       const txt = $('report-preview-box') ? $('report-preview-box').textContent : '';
       if (txt && navigator.clipboard) {
-        try { await navigator.clipboard.writeText(txt); showToast('Report copied', 'ok'); } catch (e) {}
+        try { await navigator.clipboard.writeText(txt); showToast(tKey('toast_report_copied', 'Report copied'), 'ok'); } catch (e) {}
       }
     });
   }
@@ -1938,7 +2174,7 @@
           showToast(tKey('sched_saved') || 'Schedule saved', 'ok');
           loadSchedule();
         } else {
-          showToast(d.error || 'Error', 'err');
+          showToast(d.error ? translateServerMsg(d.error) : tKey('generic_error', 'Error'), 'err');
         }
       } catch (e) { showToast(String(e), 'err'); }
     });

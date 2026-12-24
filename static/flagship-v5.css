@@ -2073,3 +2073,53 @@ button { cursor: pointer; }
 .code-editor { width: 100%; min-height: 260px; resize: vertical; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 .sched-form { display: flex; flex-direction: column; gap: 12px; margin-top: 8px; }
 .sched-services-list { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px; }
+
+/* ==================== v1.2.0 BUTTON POLISH ====================
+   Files & Logs / Quick Actions / Report / Terminal buttons use .btn, .btn-sm,
+   .btn-ghost and .btn-primary, which previously had no styling (raw browser gray). */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 8px 13px;
+  border-radius: var(--radius-sm);
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1.2;
+  border: 1px solid var(--border-default);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.16s var(--ease), border-color 0.16s var(--ease), filter 0.16s var(--ease);
+}
+.btn:hover { background: var(--bg-surface-hover); border-color: var(--gold-border); }
+.btn:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.btn-sm { padding: 6px 11px; font-size: 0.8rem; }
+.btn-ghost { background: var(--bg-surface); border-color: var(--border-default); color: var(--text-primary); }
+.btn-ghost:hover { background: var(--bg-surface-hover); border-color: var(--gold-border); color: var(--text-primary); }
+.btn-primary {
+  background: linear-gradient(135deg, var(--gold-bright), var(--gold));
+  border-color: var(--gold-border);
+  color: var(--gold-text-on);
+}
+.btn-primary:hover { filter: brightness(1.05); background: linear-gradient(135deg, var(--gold-bright), var(--gold)); }
+.btn.hidden, .btn-sm.hidden { display: none; }
+
+/* Sidebar footer labels (APPEARANCE / LANGUAGE): never clip horizontally */
+.sidebar, .sidebar-footer, .sidebar-control { overflow-x: visible; }
+.sidebar-footer, .sidebar-control { min-width: 0; max-width: 100%; }
+.sidebar-control-label {
+  display: block;
+  padding-left: 4px;
+  padding-right: 4px;
+  margin-left: 0;
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.sidebar-select, .theme-switch { max-width: 100%; box-sizing: border-box; }
