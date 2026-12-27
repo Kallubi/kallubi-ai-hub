@@ -3,7 +3,7 @@
 ## Reporting a vulnerability
 Please do not open a public issue for security problems. Use the repository's private vulnerability reporting ("Security" tab → "Report a vulnerability") on the hosting platform. Reports are handled on a best-effort basis.
 
-## Built-in Security Architecture (v1.2.0)
+## Built-in Security Architecture (v1.3.0)
 - **Mandatory Authentication:** Passwords are stored as salted `PBKDF2-HMAC-SHA256` (260,000 iterations) hashes in `hub-auth.json` (`chmod 600`). Never stored in plaintext.
 - **Sessions & CSRF:** Server-side random `secrets.token_urlsafe(32)` sessions with `HttpOnly; SameSite=Strict` cookies (`Secure` behind HTTPS), per-session `X-CSRF-Token` verification on all state-changing requests, and strict `Origin`/`Host` validation.
 - **Brute-Force Protection:** Per-IP login rate limiting (max 5 failed attempts per 15 minutes → HTTP 429 with `Retry-After`).

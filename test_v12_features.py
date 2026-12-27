@@ -289,7 +289,7 @@ class TestV12Features(unittest.TestCase):
 
         code, _, data = self._req("GET", "/api/report")
         self.assertEqual(code, 200)
-        self.assertIn("v1.2.0", data["report"])
+        self.assertIn("v1.3.0", data["report"])
         self.assertNotIn("127.0.0.1", data["report"])
 
         code, hdrs, dl_txt = self._req("GET", "/api/report?download=1")
@@ -432,7 +432,7 @@ class TestIntelXeVramDetection(unittest.TestCase):
         self.assertEqual(hw["vram_total_gb"], 24.0)
         self.assertIn("24 GB VRAM", hw["label"])
 
-    KARL_B60_RESOURCE = (
+    SAMPLE_INTEL_ARC_RESOURCE = (
         "0x0000002600000000 0x0000002600ffffff 0x000000000014220c\n"
         "0x0000000000000000 0x0000000000000000 0x0000000000000000\n"
         "0x0000001000000000 0x00000017ffffffff 0x000000000014220c\n"
@@ -448,10 +448,10 @@ class TestIntelXeVramDetection(unittest.TestCase):
         "0x0000000000000000 0x0000000000000000 0x0000000000000000\n"
     )
 
-    def test_karl_b60_sriov_resource_reports_24gb_never_56gb(self):
-        # Karl's live Arc Pro B60: BAR2 = 32 GiB, SR-IOV VF BAR (line 10) = 56 GiB.
+    def test_intel_arc_b60_sriov_resource_reports_24gb_never_56gb(self):
+        # Sample Intel Arc Pro B60 layout: BAR2 = 32 GiB, SR-IOV VF BAR (line 10) = 56 GiB.
         root = self._root()
-        dev = self._card(root, resource=self.KARL_B60_RESOURCE, files={"device": "0xe211"})
+        dev = self._card(root, resource=self.SAMPLE_INTEL_ARC_RESOURCE, files={"device": "0xe211"})
         self.assertEqual(
             hub_server._pci_largest_prefetchable_bar_bytes(os.path.join(dev, "resource")),
             32 * self.GIB,
@@ -462,9 +462,9 @@ class TestIntelXeVramDetection(unittest.TestCase):
         self.assertEqual(round(info["total_bytes"] / self.GIB, 1), 24.0)
         self.assertNotEqual(round(info["total_bytes"] / self.GIB, 1), 56.0)
 
-    def test_karl_b60_name_fallback_when_pci_id_unknown(self):
+    def test_intel_arc_b60_name_fallback_when_pci_id_unknown(self):
         root = self._root()
-        self._card(root, resource=self.KARL_B60_RESOURCE, files={"device": "0xeeee"})
+        self._card(root, resource=self.SAMPLE_INTEL_ARC_RESOURCE, files={"device": "0xeeee"})
         info = hub_server.read_intel_vram_sysfs(root)
         self.assertEqual(round(info["total_bytes"] / self.GIB, 1), 32.0)
         fixed = hub_server.correct_intel_bar_vram_by_name(

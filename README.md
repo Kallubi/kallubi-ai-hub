@@ -1,4 +1,4 @@
-# Kallubi AI Hub v1.2.0 (Universal)
+# Kallubi AI Hub v1.3.0 (Universal)
 
 A fast, secure, zero-dependency local AI & workstation cockpit for **Linux, Windows, and macOS** — plus instant **Phone & Tablet PWA** access via local QR code.
 
@@ -12,6 +12,18 @@ A fast, secure, zero-dependency local AI & workstation cockpit for **Linux, Wind
 - **Universal Hardware & Service Discovery:** Automatically detects NVIDIA, AMD, Intel Arc, and Apple Silicon (M1–M4 Unified Memory) as well as Ollama, LM Studio, MLX Server, llama.cpp, vLLM, Open WebUI, ComfyUI, n8n, and Docker containers.
 - **10 Languages & Phone/Tablet PWA:** DE, EN, ES, FR, IT, PT, NL, PL, TR, JA.
 - **Open Source:** Licensed under **Apache-2.0**.
+
+## What's New in v1.3.0
+
+- **One Cockpit Start Page:** The system overview and the hardware dashboard now share a single start page with the 24-hour history, AI services, local models and the security status side by side. On an Intel Arc Pro B60 it is labelled "B60 Cockpit"; on other machines it is simply "Cockpit".
+- **Live Telemetry at Your Own Pace:** The Live badge and the dashboard refresh follow the configured polling interval (`poll_interval_s`), and the chosen interval stays in place after a reload.
+- **Intel Xe VRAM and GPU Usage on Linux:** Reads live VRAM usage and GPU utilisation for Intel Arc GPUs from the Linux `xe` driver, so the cockpit shows the real memory in use (for example 18.2 / 24.0 GB on an Arc Pro B60).
+- **Reliable Remote-Access Card:** Tailscale and WireGuard detection works again, and the remote-access card shows a clear message instead of an empty QR code if detection fails.
+- **Service Links Behind a Reverse Proxy:** "Open" links on the cockpit respect `host_override` and `proxy_port_map`, so services open on the address and port your proxy actually serves.
+- **Clearer Diagnostic Report:** Clock times stay readable, only real IPv6 addresses are redacted, missing sensors show `n/a`, and the disk section lists the drives reported by the system.
+- **Separate Data Drive:** The storage card shows an optional data drive (`/data` by default, or the path set in `HUB_DATA_DISK`) next to the system drive.
+- **Flagship Dark & Light Design:** Obsidian and gold in dark mode, warm porcelain and champagne gold in light mode, with the official Kallubi mark.
+- **Windows, macOS and Linux:** One package for all three desktop systems, plus phone and tablet access as a PWA.
 
 ## What's New in v1.2.0
 

@@ -1,4 +1,4 @@
-# Kallubi AI Hub v1.2.0 (Universal)
+# Kallubi AI Hub v1.3.0 (Universal)
 
 Ein schnelles, sicheres und abhängigkeitsfreies lokales Kontrollzentrum für **Linux, Windows und macOS** — inklusive **Handy- & Tablet-PWA** per lokalem QR-Code.
 
@@ -12,6 +12,18 @@ Ein schnelles, sicheres und abhängigkeitsfreies lokales Kontrollzentrum für **
 - **Universelle Hardware- & Dienst-Erkennung:** Erkennt NVIDIA, AMD, Intel Arc und Apple Silicon (M1–M4 Unified Memory) sowie Ollama, LM Studio, MLX Server, llama.cpp, vLLM, Open WebUI, ComfyUI, n8n und Docker-Container.
 - **10 Sprachen & Handy/Tablet-PWA:** DE, EN, ES, FR, IT, PT, NL, PL, TR, JA.
 - **Open Source:** Lizenziert unter **Apache-2.0**.
+
+## Neu in v1.3.0
+
+- **Eine Cockpit-Startseite:** Systemübersicht und Hardware-Dashboard teilen sich jetzt eine gemeinsame Startseite mit 24-Stunden-Verlauf, KI-Diensten, lokalen Modellen und Sicherheitsstatus nebeneinander. Auf einer Intel Arc Pro B60 heißt sie „B60 Cockpit“, auf anderen Rechnern einfach „Cockpit“.
+- **Live-Telemetrie im eigenen Takt:** Das Live-Abzeichen und die Dashboard-Aktualisierung folgen dem eingestellten Abfrageintervall (`poll_interval_s`); das gewählte Intervall bleibt auch nach einem Neuladen erhalten.
+- **Intel-Xe-VRAM und GPU-Auslastung unter Linux:** Liest die aktuelle VRAM-Belegung und GPU-Auslastung von Intel-Arc-GPUs über den Linux-Treiber `xe` aus, sodass das Cockpit den tatsächlich belegten Speicher zeigt (zum Beispiel 18,2 / 24,0 GB bei einer Arc Pro B60).
+- **Zuverlässige Fernzugriffskarte:** Die Erkennung von Tailscale und WireGuard funktioniert wieder, und die Fernzugriffskarte zeigt bei einem Fehler einen klaren Hinweis statt eines leeren QR-Codes.
+- **Dienst-Links hinter einem Reverse-Proxy:** Die „Öffnen“-Links im Cockpit berücksichtigen `host_override` und `proxy_port_map`, sodass Dienste unter der Adresse und dem Port öffnen, die dein Proxy tatsächlich bereitstellt.
+- **Klarerer Diagnosebericht:** Uhrzeiten bleiben lesbar, nur echte IPv6-Adressen werden geschwärzt, fehlende Sensoren zeigen `n/a`, und der Laufwerksbereich listet die vom System gemeldeten Laufwerke.
+- **Separates Datenlaufwerk:** Die Speicherkarte zeigt neben dem Systemlaufwerk ein optionales Datenlaufwerk (`/data` als Standard oder den Pfad aus `HUB_DATA_DISK`).
+- **Flaggschiff-Design in Dunkel & Hell:** Obsidian und Gold im Dunkelmodus, warmes Porzellan und Champagnergold im Hellmodus, mit dem offiziellen Kallubi-Zeichen.
+- **Windows, macOS und Linux:** Ein Paket für alle drei Desktop-Systeme, dazu Handy- und Tablet-Zugriff als PWA.
 
 ## Neu in v1.2.0 (Universal)
 

@@ -83,7 +83,7 @@
     document.documentElement.dataset.theme = clean;
     try { localStorage.setItem('kallubi_hub_theme', clean); } catch (_) {}
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', clean === 'light' ? '#F6F4EE' : '#08080a');
+    if (meta) meta.setAttribute('content', clean === 'light' ? '#F6F4EE' : '#09090D');
     [['btn-theme-dark', 'btn-theme-light'], ['set-theme-dark', 'set-theme-light']].forEach(([dId, lId]) => {
       const d = $(dId);
       const l = $(lId);
@@ -111,13 +111,24 @@
     else if (clamped >= 75) el.classList.add('warn');
   }
 
+  function syncB60PollInterval(seconds) {
+    try {
+      if (window.KallubiB60 && typeof window.KallubiB60.setPollInterval === 'function') {
+        window.KallubiB60.setPollInterval(seconds);
+      } else {
+        window.dispatchEvent(new CustomEvent('kallubi:poll-interval', { detail: seconds }));
+      }
+    } catch (_) {}
+  }
+
   function setPollingInterval(seconds) {
     const s = Math.max(3, Math.min(60, Number(seconds) || 10));
+    syncB60PollInterval(s);
     const ms = s * 1000;
     if (pollTimer && currentPollMs === ms) return;
     currentPollMs = ms;
     if (pollTimer) clearInterval(pollTimer);
-    pollTimer = setInterval(() => { if (isAuthenticated) fetchStatus(false); }, currentPollMs);
+    pollTimer = setInterval(() => { if (isAuthenticated) { fetchStatus(false); if (typeof loadTelemetryHistory === 'function') loadTelemetryHistory(); } }, currentPollMs);
   }
 
   function renderThermalCard(cardId, valId, badgeId, subId, tempC, powerW, label) {
@@ -275,6 +286,8 @@
 
   // ==================== TABS ====================
   function switchTab(name) {
+    // Unified start screen: the former Cockpit lives inside the B60 start panel.
+    if (name === 'cockpit' && $('panel-b60')) name = 'b60';
     document.querySelectorAll('.tab-btn').forEach((b) => {
       const on = b.dataset.tab === name;
       b.classList.toggle('active', on);
@@ -322,6 +335,11 @@
   // ==================== RENDER COCKPIT ====================
   function renderStatus(data) {
     lastStatus = data;
+    window.KallubiLinkContext = {
+      host_override: (data && data.host_override) || '',
+      proxy_port_map: (data && data.proxy_port_map) || {},
+    };
+    window.KallubiResolveServiceUrl = (svc) => resolveServiceUrl(svc, (lastStatus && lastStatus.proxy_port_map) || {});
     if (typeof renderAlertsBanner === 'function') renderAlertsBanner(data.alerts || []);
 
     // Topbar
@@ -934,8 +952,8 @@
         + '<div class="set-item-sub">' + esc(p.description || info) + '</div>'
         + '</div></div>'
         + '<div class="set-item-actions">'
-        + '<button class="btn-mini" type="button" data-prof-edit="' + idx + '">Bearbeiten</button>'
-        + '<button class="btn-danger-mini" type="button" data-prof-del="' + idx + '">Entfernen</button>'
+        + '<button class="btn-mini" type="button" data-prof-edit="' + idx + '">' + esc(tr('btn_edit', 'Bearbeiten')) + '</button>'
+        + '<button class="btn-danger-mini" type="button" data-prof-del="' + idx + '">' + esc(tr('btn_remove', 'Entfernen')) + '</button>'
         + '</div></div>';
     }).join('');
 
@@ -1221,7 +1239,16 @@
   if ($('hero-btn-scan')) $('hero-btn-scan').addEventListener('click', runAutoDiscovery);
   $('btn-onboard-scan').addEventListener('click', runAutoDiscovery);
   $('btn-onboard-settings').addEventListener('click', () => switchTab('settings'));
-  $('btn-wh-to-settings').addEventListener('click', () => switchTab('settings'));
+  $('btn-wh-to-settings').addEventListener('click', () => {
+    switchTab('settings');
+    const adv = document.getElementById('settings-advanced');
+    if (adv) adv.open = true;
+    const target = document.getElementById('set-wh-enabled');
+    const section = target ? (target.closest('.form-block') || target) : null;
+    if (section && typeof section.scrollIntoView === 'function') {
+      setTimeout(() => section.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60);
+    }
+  });
 
   $('btn-bento-right').addEventListener('click', () => {
     const act = $('btn-bento-right').dataset.action;
@@ -1438,7 +1465,7 @@
     ['Only whitelisted systemd or Docker services can be restarted', 'Nur freigegebene systemd- oder Docker-Dienste können neu gestartet werden'],
     ['Missing file field in multipart upload', 'Dateifeld im Upload fehlt'],
     ['Invalid schedule payload', 'Ungültige Zeitplan-Daten'],
-    ['Invalid password.', 'Ungültiges Passwort.'],
+    ['Invalid password.', 'Falsches Passwort.'],
     ['Invalid or missing CSRF token', 'CSRF-Token ungültig oder fehlt'],
     ['Invalid base64 data', 'Ungültige Base64-Daten'],
     ['Invalid JSON upload', 'Ungültiger JSON-Upload'],
@@ -1576,7 +1603,7 @@
         const d = await r.json().catch(() => ({}));
         if (r.status === 429) { setAuthError(tKey('auth_err_locked')); return; }
         if (typeof updateWriteUiState === 'function' && d && typeof d.writable === 'boolean') updateWriteUiState(d.writable);
-      if (!r.ok || !d.ok) { setAuthError(d.error || tKey('auth_err_invalid')); return; }
+      if (!r.ok || !d.ok) { setAuthError(d.error ? translateServerMsg(d.error) : tKey('auth_err_invalid')); return; }
         csrfToken = d.csrf_token || '';
         isAuthenticated = true;
         hideAuthOverlay();
@@ -1727,7 +1754,7 @@
           const logBtn = s.log_source ? '<button class="btn btn-sm qa-btn" type="button" data-act="view_logs" data-target="' + esc(s.log_source) + '">' + esc(tKey('actions_logs')) + '</button>' : '';
           const rstBtn = s.can_restart ? '<button class="btn btn-sm qa-btn" type="button" data-act="service_restart" data-target="' + esc(s.id) + '">' + esc(tKey('actions_restart')) + '</button>' : '';
           return '<div class="qa-card"><div><div class="qa-card-title">' + esc(s.name) + '</div><div class="qa-card-meta">' + meta + '</div></div><div class="v11-row"><button class="btn btn-sm qa-btn" type="button" data-act="service_status" data-target="' + esc(s.id) + '">' + esc(tKey('actions_status')) + '</button>' + logBtn + rstBtn + '</div></div>';
-        }).join('') || '<div class="v11-empty">No services configured yet.</div>';
+        }).join('') || '<div class="v11-empty">' + esc(tKey('qa_no_services', uiLang() === 'de' ? 'Noch keine Dienste eingerichtet.' : 'No services configured yet.')) + '</div>';
         grid.querySelectorAll('.qa-btn').forEach((btn) => btn.addEventListener('click', () => runQuickAction(btn.dataset.act, btn.dataset.target)));
       }
       renderAuditTable(d.audit || []);
@@ -1854,6 +1881,7 @@
         isAuthenticated = true;
         hideAuthOverlay();
         fetchStatus(false);
+        loadTelemetryHistory(); loadLocalModels(); loadRemoteAccess();
         setPollingInterval(10);
       } else {
         isAuthenticated = false;
@@ -1894,18 +1922,30 @@
       const r = await apiFetch('/api/telemetry/history?points=180');
       const d = await r.json();
       const samples = (d && d.samples) || [];
-      if ($('history-sample-count')) $('history-sample-count').textContent = samples.length + ' ' + (tKey('history_samples') || 'Samples');
+      if ($('history-sample-count')) $('history-sample-count').textContent = samples.length + ' ' + historySampleWord(samples.length);
       renderTelemetrySvg(wrap, samples);
     } catch (e) {}
   }
 
+  // Singular/plural label for the sample counter (e.g. "1 Sample" / "5 Samples", "1 Messwert" / "5 Messwerte").
+  function historySampleWord(n) {
+    const many = tKey('history_samples') || 'Samples';
+    if (n === 1) return tKey('history_sample_one') || 'Sample';
+    const lang = (window.KallubiI18n && window.KallubiI18n.getLang) ? window.KallubiI18n.getLang() : 'de';
+    if (lang === 'pl') {
+      const m10 = n % 10, m100 = n % 100;
+      if (!(m10 >= 2 && m10 <= 4 && !(m100 >= 12 && m100 <= 14))) return tKey('history_samples_many') || many;
+    }
+    return many;
+  }
+
   function renderTelemetrySvg(wrap, samples) {
-    const W = 640, H = 170, padL = 34, padR = 12, padT = 12, padB = 22;
-    const plotW = W - padL - padR, plotH = H - padT - padB;
+    // Plot fills the whole SVG; axis numbers and the power label are crisp HTML outside the stretched SVG.
+    const W = 1000, H = 200;
     const pts = samples.length === 1 ? [samples[0], samples[0]] : samples;
     const maxVal = 100;
-    const xAt = (i) => padL + (pts.length > 1 ? (i / (pts.length - 1)) * plotW : 0);
-    const yAt = (v) => padT + plotH - (Math.max(0, Math.min(maxVal, Number(v))) / maxVal) * plotH;
+    const xAt = (i) => (pts.length > 1 ? (i / (pts.length - 1)) * W : 0);
+    const yAt = (v) => H - (Math.max(0, Math.min(maxVal, Number(v))) / maxVal) * H;
 
     const makePath = (key) => {
       let path = '';
@@ -1917,11 +1957,12 @@
       return path.trim();
     };
 
-    const gridLines = [0, 25, 50, 75, 100].map((v) => {
+    const ticks = [100, 75, 50, 25, 0];
+    const gridLines = ticks.map((v) => {
       const y = yAt(v).toFixed(1);
-      return '<line x1="' + padL + '" y1="' + y + '" x2="' + (W - padR) + '" y2="' + y + '" stroke="rgba(148,163,184,0.16)" stroke-width="1"/>' +
-             '<text x="' + (padL - 5) + '" y="' + (Number(y) + 3) + '" fill="#94A3B8" font-size="10" text-anchor="end">' + v + '</text>';
+      return '<line x1="0" y1="' + y + '" x2="' + W + '" y2="' + y + '" class="telemetry-grid-line" stroke-width="1" vector-effect="non-scaling-stroke"/>';
     }).join('');
+    const yLabels = ticks.map((v) => '<span style="top:' + (100 - v) + '%">' + v + '</span>').join('');
 
     const pGpu = makePath('gpu_temp');
     const pCpu = makePath('cpu_temp');
@@ -1931,14 +1972,19 @@
     const pwrTxt = last.power_w !== null && last.power_w !== undefined ? (tKey('history_power_w') || 'Power W') + ': ' + last.power_w + ' W' : '';
 
     wrap.innerHTML =
-      '<svg class="telemetry-chart-svg" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none">' +
-      gridLines +
-      (pRam ? '<path d="' + pRam + '" fill="none" stroke="#38BDF8" stroke-width="2" opacity="0.85"/>' : '') +
-      (pVram ? '<path d="' + pVram + '" fill="none" stroke="#10B981" stroke-width="2" opacity="0.85"/>' : '') +
-      (pCpu ? '<path d="' + pCpu + '" fill="none" stroke="#F97316" stroke-width="1.8" stroke-dasharray="4,3"/>' : '') +
-      (pGpu ? '<path d="' + pGpu + '" fill="none" stroke="#EAB308" stroke-width="2.4"/>' : '') +
-      '<text x="' + (W - padR) + '" y="' + (H - 5) + '" fill="#94A3B8" font-size="10" text-anchor="end">' + esc(pwrTxt) + '</text>' +
-      '</svg>';
+      '<div class="telemetry-chart">' +
+        '<div class="telemetry-chart-yaxis" aria-hidden="true">' + yLabels + '</div>' +
+        '<div class="telemetry-chart-plot">' +
+          '<svg class="telemetry-chart-svg" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" aria-hidden="true">' +
+          gridLines +
+          (pRam ? '<path d="' + pRam + '" fill="none" stroke="#38BDF8" stroke-width="2" opacity="0.85" vector-effect="non-scaling-stroke"/>' : '') +
+          (pVram ? '<path d="' + pVram + '" fill="none" stroke="#10B981" stroke-width="2" opacity="0.85" vector-effect="non-scaling-stroke"/>' : '') +
+          (pCpu ? '<path d="' + pCpu + '" fill="none" stroke="#F97316" stroke-width="1.8" stroke-dasharray="4,3" vector-effect="non-scaling-stroke"/>' : '') +
+          (pGpu ? '<path d="' + pGpu + '" fill="none" stroke="#EAB308" stroke-width="2.4" vector-effect="non-scaling-stroke"/>' : '') +
+          '</svg>' +
+        '</div>' +
+        (pwrTxt ? '<div class="telemetry-chart-foot">' + esc(pwrTxt) + '</div>' : '') +
+      '</div>';
   }
 
   async function loadLocalModels() {
@@ -1983,6 +2029,7 @@
     try {
       const r = await apiFetch('/api/remote-access');
       const d = await r.json();
+      if (!r.ok || d.ok === false) throw new Error(d.error || 'remote-access failed');
       const badges = [];
       if (d.tailscale && d.tailscale.active) {
         badges.push('<span class="fit-badge fit-fits">' + esc(tKey('remote_ts_active') || 'Tailscale active') + ' · ' + esc(d.tailscale.ip || d.tailscale.dns_name) + '</span>');
@@ -1997,7 +2044,18 @@
       if (qrBox && window.KallubiQR) {
         qrBox.innerHTML = window.KallubiQR.renderSvg(targetUrl, { fg: '#111114', bg: '#FFFFFF', quiet: 2 });
       }
-    } catch (e) {}
+    } catch (e) {
+      const msg = tKey('remote_error', uiLang() === 'de' ? 'Remote-Zugriff konnte nicht geladen werden.' : 'Remote access could not be loaded.');
+      if (urlEl) urlEl.textContent = '—';
+      if (badgesEl) badgesEl.innerHTML = '';
+      if (hintEl) {
+        hintEl.classList.remove('hidden');
+        hintEl.textContent = msg;
+      }
+      if (qrBox) {
+        qrBox.innerHTML = '<div class="v11-empty remote-error">' + esc(msg) + '</div>';
+      }
+    }
   }
 
   if ($('btn-remote-copy')) {

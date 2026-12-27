@@ -4,7 +4,7 @@
     if (t === 'light' || t === 'dark') {
       document.documentElement.dataset.theme = t;
       var m = document.querySelector('meta[name="theme-color"]');
-      if (m) m.setAttribute('content', t === 'light' ? '#F6F4EE' : '#08080a');
+      if (m) m.setAttribute('content', t === 'light' ? '#F6F4EE' : '#09090D');
     }
   } catch (e) {}
 })();

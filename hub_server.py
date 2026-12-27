@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Kallubi AI Hub v1.2.0 (Universal) - Secure Local AI Cockpit for Linux, Windows & macOS (stdlib-only).
+"""Kallubi AI Hub v1.3.0 (Universal, B60 Flaggschiff) - Secure Local AI Cockpit for Linux, Windows & macOS (stdlib-only).
 
 Zero external dependencies (Python 3.9+ stdlib only).
 Configuration is stored locally in hub-config.json (ignored by git).
@@ -46,7 +46,12 @@ EXAMPLE_CONFIG_PATH = os.path.join(BASE, "hub-config.example.json")
 CFG_LOCK = threading.RLock()
 AUTH_LOCK = threading.RLock()
 AUDIT_LOCK = threading.RLock()
-APP_VERSION = "1.2.0"
+APP_VERSION = "1.3.0"
+
+try:
+    import b60_dashboard
+except Exception:  # dashboard module optional
+    b60_dashboard = None
 DEFAULT_SUPPORT_BSV_ADDRESS = "1GfSE7sTKV5Z5h41fDkWTyVrKtwrzLrqsZ"
 _SERVER_PORT = 3090
 _SERVER_BIND = "127.0.0.1"
@@ -54,7 +59,7 @@ ALLOWED_KINDS = ("url", "systemd", "docker", "windows_service", "launchd")
 ALLOWED_CATEGORIES = ("chat", "llm", "image", "automation", "voice", "api", "system", "other")
 ALLOWED_ICONS = ("chat", "cpu", "image", "flow", "voice", "api", "shield", "server", "spark", "wrench")
 
-SW_JS = """const CACHE = 'kallubi-hub-v120r2';
+SW_JS = """const CACHE = 'kallubi-hub-v130';
 const PRECACHE = ['/static/k-logo.png', '/static/qr.js', '/icon-192.png', '/icon-512.png', '/icon.svg'];
 
 self.addEventListener('install', (e) => {
@@ -97,6 +102,9 @@ STATIC_FILES = {
     "/static/i18n.js": ("i18n.js", "application/javascript; charset=utf-8"),
     "/static/qr.js": ("qr.js", "application/javascript; charset=utf-8"),
             "/static/app.js": ("app.js", "application/javascript; charset=utf-8"),
+    "/static/b60-dashboard.js": ("b60-dashboard.js", "application/javascript; charset=utf-8"),
+    "/static/flagship-v130.css": ("flagship-v130.css", "text/css; charset=utf-8"),
+    "/static/kallubi-mark.svg": ("kallubi-mark.svg", "image/svg+xml"),
     "/static/k-logo.png": ("k-logo.png", "image/png"),
     "/icon-192.png": ("icon-192.png", "image/png"),
     "/icon-512.png": ("icon-512.png", "image/png"),
@@ -1114,6 +1122,198 @@ def read_intel_vram_sysfs(drm_root="/sys/class/drm"):
     return None
 
 
+# ---------------------------------------------------------------------------
+# Intel "xe" driver live telemetry via DRM fdinfo (Arc Pro B60 and similar).
+# The xe driver does not expose mem_info_vram_used / busy sysfs files on every
+# kernel, but every DRM client publishes its resident VRAM and engine cycles in
+# /proc/<pid>/fdinfo/<fd>.
+# ---------------------------------------------------------------------------
+_INTEL_XE_PREV = {}
+_INTEL_XE_LOCK = threading.Lock()
+_INTEL_XE_MARKERS = ("drm-resident-vram0:", "drm-total-vram0:", "drm-cycles-ccs:")
+_INTEL_XE_UNITS = {"b": 1, "kb": 1024, "kib": 1024, "mb": 1024 ** 2, "mib": 1024 ** 2,
+                   "gb": 1024 ** 3, "gib": 1024 ** 3}
+
+
+def _intel_xe_parse_value(raw):
+    """Parse '19074132 KiB' / '12 MiB' / '1 GiB' / '4096' -> bytes (memory) or plain int."""
+    parts = str(raw or "").strip().split()
+    if not parts:
+        return None
+    try:
+        val = int(parts[0])
+    except Exception:
+        try:
+            val = int(float(parts[0]))
+        except Exception:
+            return None
+    if len(parts) > 1:
+        mult = _INTEL_XE_UNITS.get(parts[1].strip().lower())
+        if mult is None:
+            return None
+        val *= mult
+    return val
+
+
+def _intel_xe_parse_fdinfo(text):
+    fields = {}
+    for line in text.splitlines():
+        if not line.startswith("drm-"):
+            continue
+        key, sep, val = line.partition(":")
+        if sep:
+            fields[key.strip()] = val.strip()
+    return fields
+
+
+def _intel_xe_scan_clients(proc_root="/proc", budget_s=0.25, max_fds=20000):
+    """Return dict {(pid, client_id): fields} of unique Intel xe DRM clients.
+
+    Never raises on permission / vanished-process errors. Stops early when the
+    time budget or fd limit is reached (bounded scan).
+
+    Fast path: when /proc/<pid>/fd exists, only file descriptors whose symlink
+    target starts with /dev/dri/ are opened (readlink is cheap; opening every
+    fdinfo of every desktop process used to exhaust the old 45 ms budget before
+    xe-serve was reached). Mock /proc trees that only provide fdinfo/ (unit
+    tests) fall back to scanning fdinfo/ directly.
+    """
+    clients = {}
+    deadline = time.monotonic() + max(0.005, float(budget_s))
+    seen_fds = 0
+    try:
+        pids = [p for p in os.listdir(proc_root) if p.isdigit()]
+    except Exception:
+        return clients
+    for pid in pids:
+        if time.monotonic() > deadline or seen_fds >= max_fds:
+            break
+        pdir = os.path.join(proc_root, pid)
+        fdinfo_dir = os.path.join(pdir, "fdinfo")
+        fd_dir = os.path.join(pdir, "fd")
+        use_links = os.path.isdir(fd_dir)
+        try:
+            fds = os.listdir(fd_dir if use_links else fdinfo_dir)
+        except (PermissionError, FileNotFoundError, OSError):
+            if not use_links:
+                continue
+            # fd/ not readable (other user's process): try fdinfo/ directly.
+            use_links = False
+            try:
+                fds = os.listdir(fdinfo_dir)
+            except (PermissionError, FileNotFoundError, OSError):
+                continue
+        for fd in fds:
+            seen_fds += 1
+            if seen_fds >= max_fds or (seen_fds % 64 == 0 and time.monotonic() > deadline):
+                return clients
+            if use_links:
+                try:
+                    target = os.readlink(os.path.join(fd_dir, fd))
+                except (PermissionError, FileNotFoundError, OSError):
+                    continue
+                if not target.startswith("/dev/dri/"):
+                    continue
+            try:
+                with open(os.path.join(fdinfo_dir, fd), encoding="utf-8", errors="replace") as f:
+                    text = f.read(16384)
+            except (PermissionError, FileNotFoundError, OSError):
+                continue
+            if "drm-" not in text or not any(m in text for m in _INTEL_XE_MARKERS):
+                continue
+            fields = _intel_xe_parse_fdinfo(text)
+            drv = fields.get("drm-driver", "").lower()
+            if drv and drv != "xe":
+                continue
+            # Two FDs of the same process referring to the same DRM file share
+            # drm-client-id, so (pid, client_id) counts each client exactly once.
+            cid = fields.get("drm-client-id") or "default"
+            key = (pid, cid)
+            if key not in clients:
+                clients[key] = fields
+    return clients
+
+
+def read_intel_xe_fdinfo(proc_root="/proc", total_bytes=None, now=None, budget_s=0.25):
+    """Live VRAM usage and GPU utilization of Intel xe GPUs from DRM fdinfo.
+
+    Returns dict(clients, used_bytes, vram_used_gb, vram_pct, gpu_util_pct, busy_cycles, total_cycles).
+    used_bytes is None when no xe DRM client is visible (callers may then show 0 / total).
+    gpu_util_pct is computed from the delta of engine cycles (ccs + rcs) between polls.
+    """
+    out = {"clients": 0, "used_bytes": None, "vram_used_gb": None, "vram_pct": None,
+           "gpu_util_pct": None, "busy_cycles": None, "total_cycles": None}
+    try:
+        clients = _intel_xe_scan_clients(proc_root, budget_s=budget_s)
+    except Exception:
+        clients = {}
+    out["clients"] = len(clients)
+    if not clients:
+        return out
+
+    used = 0
+    have_used = False
+    busy = 0
+    have_busy = False
+    total_cycles = None
+    for fields in clients.values():
+        raw = fields.get("drm-resident-vram0")
+        if raw is None:
+            raw = fields.get("drm-total-vram0")
+        v = _intel_xe_parse_value(raw) if raw is not None else None
+        if v is not None and v >= 0:
+            used += v
+            have_used = True
+        for ck in ("drm-cycles-ccs", "drm-cycles-rcs"):
+            c = _intel_xe_parse_value(fields.get(ck)) if fields.get(ck) is not None else None
+            if c is not None and c >= 0:
+                busy += c
+                have_busy = True
+        for tk in ("drm-total-cycles-ccs", "drm-total-cycles-rcs"):
+            tc = _intel_xe_parse_value(fields.get(tk)) if fields.get(tk) is not None else None
+            if tc is not None and tc > 0:
+                total_cycles = tc if total_cycles is None else max(total_cycles, tc)
+                break
+
+    if have_used:
+        out["used_bytes"] = used
+        out["vram_used_gb"] = round(used / (1024 ** 3), 1)
+        if total_bytes and total_bytes > 0:
+            out["vram_pct"] = min(100, max(0, round((used / float(total_bytes)) * 100)))
+
+    if have_busy and total_cycles:
+        out["busy_cycles"] = busy
+        out["total_cycles"] = total_cycles
+        ts = time.monotonic() if now is None else float(now)
+        key = os.path.abspath(proc_root)
+        with _INTEL_XE_LOCK:
+            prev = _INTEL_XE_PREV.get(key)
+            if prev is None:
+                # First poll: remember the baseline, show a clean 0 % until the next poll.
+                _INTEL_XE_PREV[key] = (ts, busy, total_cycles, 0)
+                out["gpu_util_pct"] = 0
+            else:
+                _p_ts, p_busy, p_total, p_util = prev
+                d_busy = busy - p_busy
+                d_total = total_cycles - p_total
+                if d_busy < 0 or d_total < 0:
+                    # Client restarted / counters reset: start a new baseline.
+                    _INTEL_XE_PREV[key] = (ts, busy, total_cycles, 0)
+                    out["gpu_util_pct"] = 0
+                elif d_total > 0:
+                    util = min(100, max(0, int(round((d_busy / float(d_total)) * 100))))
+                    _INTEL_XE_PREV[key] = (ts, busy, total_cycles, util)
+                    out["gpu_util_pct"] = util
+                else:
+                    # No engine time elapsed since the last poll: keep the last value.
+                    out["gpu_util_pct"] = int(p_util)
+    else:
+        out["gpu_util_pct"] = 0
+    return out
+
+
+
+
 def detect_hardware():
     if sys.platform.startswith("win"):
         return _detect_hardware_windows()
@@ -1210,14 +1410,26 @@ def detect_hardware():
         pass
     if not intel_name and intel_vram:
         intel_name = "Intel GPU"
+    intel_util = None
     if intel_name:
         if intel_vram:
             tot_b = intel_vram["total_bytes"]
             vram_total_gb = round(tot_b / (1024 ** 3), 1)
             use_b = intel_vram.get("used_bytes")
+            xe_fd = None
+            try:
+                xe_fd = read_intel_xe_fdinfo(total_bytes=tot_b)
+            except Exception:
+                xe_fd = None
+            if use_b is None and xe_fd and xe_fd.get("used_bytes") is not None:
+                use_b = xe_fd.get("used_bytes")
             if use_b is not None and tot_b > 0:
                 vram_used_gb = round(use_b / (1024 ** 3), 1)
-                vram_pct = round((use_b / tot_b) * 100)
+                vram_pct = min(100, round((use_b / tot_b) * 100))
+            if xe_fd:
+                intel_util = xe_fd.get("gpu_util_pct")
+                if intel_util is None and not xe_fd.get("clients"):
+                    intel_util = 0
         label = f"{intel_name} · {int(round(vram_total_gb))} GB VRAM" if vram_total_gb else intel_name
         return {
             "vendor": "intel",
@@ -1226,7 +1438,7 @@ def detect_hardware():
             "vram_used_gb": vram_used_gb,
             "vram_total_gb": vram_total_gb,
             "vram_pct": vram_pct,
-            "gpu_util_pct": None,
+            "gpu_util_pct": intel_util,
         }
 
     # 4. Apple Silicon (macOS)
@@ -3593,7 +3805,7 @@ def detect_remote_access(port=None):
     ts_bin = shutil.which("tailscale")
     if ts_bin:
         ts["installed"] = True
-        rc, out = _run_cmd([ts_bin, "status", "--json"], timeout=1.5)
+        rc, out, _ = _run_cmd([ts_bin, "status", "--json"], timeout=1.5)
         if rc == 0 and out.strip():
             try:
                 j = json.loads(out)
@@ -3615,7 +3827,7 @@ def detect_remote_access(port=None):
     wg_ifaces = []
     if wg_bin:
         wg["installed"] = True
-        rc, out = _run_cmd([wg_bin, "show", "interfaces"], timeout=1.2)
+        rc, out, _ = _run_cmd([wg_bin, "show", "interfaces"], timeout=1.2)
         if rc == 0 and out.strip():
             wg_ifaces = [x.strip() for x in out.strip().split() if re.fullmatch(r"[A-Za-z0-9_.-]{1,32}", x.strip())]
     if not wg_ifaces and os.path.isdir("/sys/class/net"):
@@ -3630,7 +3842,7 @@ def detect_remote_access(port=None):
         ip_bin = shutil.which("ip")
         wg_ip = ""
         if ip_bin:
-            rc, out = _run_cmd([ip_bin, "-4", "-o", "addr", "show", "dev", iface], timeout=1.0)
+            rc, out, _ = _run_cmd([ip_bin, "-4", "-o", "addr", "show", "dev", iface], timeout=1.0)
             if rc == 0:
                 m = re.search(r"inet\s+(\d+\.\d+\.\d+\.\d+)/", out)
                 if m:
@@ -3958,6 +4170,43 @@ def evaluate_alerts(metrics=None, thermal=None, dispatch_webhook=False):
 
 # ---------- Feature 6: 1-Click Anonymized Diagnostic Report ----------
 
+
+def _is_redactable_ipv6(token):
+    """True for real IPv6 text. Clock times such as 12:00:07 or 13:07:45 are not IPv6."""
+    tok = str(token or "").strip()
+    if ":" not in tok:
+        return False
+    try:
+        ipaddress.IPv6Address(tok)
+    except ValueError:
+        return False
+    if "::" in tok:
+        return True
+    groups = tok.split(":")
+    if len(groups) < 3 or any(g == "" for g in groups):
+        return False
+    if len(groups) >= 4:
+        return True
+    # Exactly 3 groups: require at least two groups that contain a hex letter or are 4 digits.
+    strong = 0
+    for g in groups:
+        if re.search(r"[A-Fa-f]", g) or len(g) == 4:
+            strong += 1
+    return strong >= 2
+
+
+def _redact_ipv6(text):
+    pattern = re.compile(
+        r"(?<![0-9A-Fa-f:.])"
+        r"(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}"
+        r"(?![0-9A-Fa-f:.])"
+    )
+    def repl(m):
+        tok = m.group(0)
+        return "[REDACTED_IP6]" if _is_redactable_ipv6(tok) else tok
+    return pattern.sub(repl, text)
+
+
 def _redact_text(text):
     s = str(text or "")
     home = os.path.expanduser("~")
@@ -3978,11 +4227,63 @@ def _redact_text(text):
     except Exception:
         pass
     s = re.sub(r"\b(?:\d{1,3}\.){3}\d{1,3}\b", "[REDACTED_IP]", s)
-    s = re.sub(r"\b(?:[0-9a-fA-F]{1,4}:){2,7}[0-9a-fA-F]{1,4}\b", "[REDACTED_IP6]", s)
+    s = _redact_ipv6(s)
     s = re.sub(r"(?i)(bearer\s+|token[=:]\s*|api[_-]?key[=:]\s*|secret[=:]\s*)([A-Za-z0-9._~+/=-]{8,})", r"\1[REDACTED_TOKEN]", s)
     s = re.sub(r"\b[0-9a-fA-F]{32,}\b", "[REDACTED_TOKEN]", s)
     s = re.sub(r"(?<![A-Za-z0-9_])/(?:[A-Za-z0-9._-]+/)+([A-Za-z0-9._-]+)", r"<PATH>/\1", s)
     return s
+
+
+
+def _fmt_sensor(value, unit):
+    if value is None or value == "":
+        return "n/a"
+    return f"{value} {unit}"
+
+
+def _report_disk_lines(sm):
+    """Disk rows for the diagnostic report from real telemetry."""
+    sm = sm or {}
+    lines = []
+    seen = set()
+
+    def add(mount, used, total, pct):
+        m = str(mount or "").strip() or "/"
+        if m in seen:
+            return
+        if total in (None, "") and used in (None, ""):
+            return
+        seen.add(m)
+        u = "?" if used is None else used
+        t = "?" if total is None else total
+        p = "?" if pct is None else pct
+        lines.append(f"- {m}: {u}/{t} GB ({p}%)")
+
+    if isinstance(sm.get("disks"), list):
+        for d in sm.get("disks") or []:
+            if isinstance(d, dict):
+                add(d.get("mount") or d.get("label"), d.get("used_gb"), d.get("total_gb"), d.get("pct"))
+    if sm.get("disk_total_gb") not in (None, "", 0, 0.0):
+        add(sm.get("disk_mount") or "/", sm.get("disk_used_gb"), sm.get("disk_total_gb"), sm.get("disk_pct"))
+    if sm.get("data_disk_available"):
+        add(sm.get("data_disk_mount") or "/data", sm.get("data_disk_used_gb"), sm.get("data_disk_total_gb"), sm.get("data_disk_pct"))
+    extra_data = (os.environ.get("HUB_DATA_DISK") or "").strip()
+    for extra in ([extra_data] if extra_data else []):
+        try:
+            if extra not in seen and os.path.isdir(extra) and os.path.ismount(extra):
+                st = shutil.disk_usage(extra)
+                if st.total > 0:
+                    add(
+                        extra,
+                        round(st.used / (1024 ** 3), 1),
+                        round(st.total / (1024 ** 3), 1),
+                        round(st.used * 100.0 / st.total, 1),
+                    )
+        except Exception:
+            pass
+    if not lines:
+        lines.append("- None detected")
+    return lines
 
 
 def build_anonymized_report():
@@ -4002,9 +4303,7 @@ def build_anonymized_report():
     if not svc_lines:
         svc_lines.append("- None configured")
 
-    disk_lines = []
-    for d in (sm.get("disks") or []):
-        disk_lines.append(f"- {d.get('mount', '/')}: {d.get('used_gb', '?')}/{d.get('total_gb', '?')} GB ({d.get('pct', '?')}%)")
+    disk_lines = _report_disk_lines(sm)
 
     alert_lines = [f"- [{a['severity'].upper()}] {a['title']}" for a in alerts] or ["- None active"]
 
@@ -4027,7 +4326,7 @@ def build_anonymized_report():
         f"- **Python:** {platform.python_version()}",
         f"- **Hardware:** {_redact_text(hw.get('label') or hw.get('gpu') or 'Unknown')} (Vendor: {hw.get('vendor', 'unknown')}, VRAM: {hw.get('vram_total_gb') or hw.get('vram_gb') or 0} GB)",
         f"- **RAM:** {sm.get('ram_used_gb', '?')} / {sm.get('ram_total_gb', '?')} GB",
-        f"- **Thermals / Power:** GPU {th.get('gpu_temp_c', 'n/a')} °C, CPU {th.get('cpu_temp_c', 'n/a')} °C, Power {th.get('gpu_power_w') if th.get('gpu_power_w') is not None else th.get('cpu_power_w', 'n/a')} W",
+        f"- **Thermals / Power:** GPU {_fmt_sensor(th.get('gpu_temp_c'), '°C')}, CPU {_fmt_sensor(th.get('cpu_temp_c'), '°C')}, Power {_fmt_sensor(th.get('gpu_power_w') if th.get('gpu_power_w') is not None else th.get('cpu_power_w'), 'W')}",
         f"- **Security Posture:** Auth=configured | Writes={'enabled' if sec.get('allow_writes') else 'disabled'} | Terminal={'enabled' if sec.get('terminal_enabled') else 'disabled'} | Night Schedule={'enabled' if sch.get('enabled') else 'disabled'}",
         "",
         "## Disks",
@@ -4154,10 +4453,10 @@ def _scheduler_tick():
         if not s:
             continue
         if s.get("kind") == "systemd" and s.get("unit") and shutil.which("systemctl"):
-            rc, _ = _run_cmd(["systemctl", action, s["unit"]], timeout=10.0)
+            rc, _, _ = _run_cmd(["systemctl", action, s["unit"]], timeout=10.0)
             audit_log("scheduler", f"schedule_{action}", sid, "ok" if rc == 0 else "error", s["unit"])
         elif s.get("kind") == "docker" and s.get("container") and shutil.which("docker"):
-            rc, _ = _run_cmd(["docker", action, s["container"]], timeout=10.0)
+            rc, _, _ = _run_cmd(["docker", action, s["container"]], timeout=10.0)
             audit_log("scheduler", f"schedule_{action}", sid, "ok" if rc == 0 else "error", s["container"])
 
 
@@ -4401,8 +4700,8 @@ class HubHandler(BaseHTTPRequestHandler):
                 "start_url": "/",
                 "scope": "/",
                 "display": "standalone",
-                "theme_color": "#08080a",
-                "background_color": "#08080a",
+                "theme_color": "#09090D",
+                "background_color": "#09090D",
                 "icons": [
                     {"src": "/icon-192.png", "sizes": "192x192", "type": "image/png"},
                     {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png"},
@@ -4569,7 +4868,20 @@ class HubHandler(BaseHTTPRequestHandler):
                 self._send_json(200, {"ok": True, **TERMINAL_MGR.status()})
                 return
             if path == "/api/remote-access":
-                self._send_json(200, detect_remote_access(_SERVER_PORT))
+                try:
+                    payload = detect_remote_access(_SERVER_PORT)
+                    if not isinstance(payload, dict):
+                        raise RuntimeError("invalid remote-access payload")
+                    self._send_json(200, payload)
+                except Exception:
+                    self._send_json(200, {
+                        "ok": False,
+                        "error": "Remote access detection failed.",
+                        "tailscale": {"installed": False, "active": False, "ip": "", "dns_name": "", "url": ""},
+                        "wireguard": {"installed": False, "active": False, "interface": "", "ip": "", "url": ""},
+                        "lan_url": "",
+                        "preferred_url": "",
+                    })
                 return
             if path == "/api/telemetry/history":
                 pts = int((qs.get("points") or ["1440"])[0] or 1440)
@@ -4601,6 +4913,28 @@ class HubHandler(BaseHTTPRequestHandler):
                     return
                 self._send_json(200, rep)
                 return
+            if path == "/api/b60/dashboard":
+                if b60_dashboard is None:
+                    self._send_json(503, {"ok": False, "error": "b60_dashboard_unavailable"})
+                    return
+                dash = b60_dashboard.build_b60_dashboard(
+                    detect_hardware, system_metrics, read_thermal_and_power, hub_bind=_SERVER_BIND)
+                try:
+                    with CFG_LOCK:
+                        pi = int(CFG.get("poll_interval_s", 10) or 10)
+                except Exception:
+                    pi = 10
+                dash["poll_interval_s"] = max(3, min(60, pi))
+                try:
+                    with CFG_LOCK:
+                        dash["proxy_port_map"] = dict(CFG.get("proxy_port_map") or {})
+                        dash["host_override"] = str(CFG.get("host_override") or "")
+                except Exception:
+                    dash["proxy_port_map"] = {}
+                    dash["host_override"] = ""
+                self._send_json(200, dash)
+                return
+
             if path == "/api/schedule":
                 self._send_json(200, get_schedule_status())
                 return
@@ -4836,6 +5170,26 @@ class HubHandler(BaseHTTPRequestHandler):
 
         if path == "/api/files/save":
             code, payload = save_edited_file(body.get("root", 0), body.get("path", ""), body.get("content", ""), client_ip)
+            self._send_json(code, payload)
+            return
+
+        if path == "/api/b60/mode":
+            sess = self._require_auth_and_csrf()
+            if not sess:
+                return
+            if not self._validate_origin_host():
+                self._send_json(403, {"ok": False, "error": "Origin validation failed."})
+                return
+            if b60_dashboard is None:
+                self._send_json(503, {"ok": False, "error": "b60_dashboard_unavailable"})
+                return
+            mode = body.get("mode") if isinstance(body, dict) else None
+            if not isinstance(mode, str) or mode not in b60_dashboard.ALLOWED_MODES:
+                audit_log(client_ip, "b60_mode", str(mode)[:20], "denied", "invalid mode")
+                self._send_json(400, {"ok": False, "error": "invalid_mode", "allowed": ["llm", "comfy"]})
+                return
+            code, payload = b60_dashboard.switch_gpu_mode(mode)
+            audit_log(client_ip, "b60_mode", mode, "ok" if payload.get("ok") else "error", str(payload.get("error") or "")[:120])
             self._send_json(code, payload)
             return
 

@@ -3,13 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#08080a">
+  <meta name="theme-color" content="#09090D">
   <title>Kallubi AI Hub</title>
   <link rel="manifest" href="/manifest.json">
   <link rel="icon" type="image/png" href="/favicon.png">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-  <link rel="stylesheet" href="/static/flagship-v5.css?v=1.2.0r2">
-  <script src="/static/theme-init.js?v=1.2.0r2"></script>
+  <link rel="stylesheet" href="/static/flagship-v5.css?v=1.3.0">
+  <link rel="stylesheet" href="/static/flagship-v130.css?v=1.3.0">
+  <script src="/static/theme-init.js?v=1.3.0"></script>
 </head>
 <body>
   <div class="ambient-light" aria-hidden="true"></div>
@@ -17,7 +18,7 @@
   <div id="auth-overlay" class="auth-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="auth-title">
     <div class="auth-card">
       <div class="auth-brand">
-        <span class="logo-frame"><img src="/static/k-logo.png" alt="Kallubi" width="40" height="40"></span>
+        <span class="logo-frame"><img src="/static/kallubi-mark.svg" alt="Kallubi" width="40" height="40"></span>
         <div>
           <h2 id="auth-title" class="auth-title" data-i18n="auth_title_login">Sign In</h2>
           <p id="auth-sub" class="auth-sub" data-i18n="auth_sub_login">Enter your Hub password to continue.</p>
@@ -44,7 +45,7 @@
       <svg class="ic" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
     </button>
     <div class="mobile-brand">
-      <span class="logo-frame logo-frame-sm"><img src="/static/k-logo.png" alt="Kallubi" width="28" height="28"></span>
+      <span class="logo-frame logo-frame-sm"><img src="/static/kallubi-mark.svg" alt="Kallubi" width="28" height="28"></span>
       <span id="mobile-brand-title">Kallubi AI Hub</span>
     </div>
     <button id="btn-mobile-refresh" class="icon-btn" type="button" aria-label="Aktualisieren" data-i18n-aria="aria_refresh" title="Aktualisieren" data-i18n-title="aria_refresh">
@@ -58,7 +59,7 @@
     <!-- ==================== FIXED LEFT FLAGSHIP SIDEBAR ==================== -->
     <aside id="sidebar" class="sidebar" aria-label="Hauptnavigation" data-i18n-aria="nav_menu">
       <div class="brand-lockup">
-        <div class="brand-mark logo-frame"><img src="/static/k-logo.png" alt="Kallubi Logo" width="38" height="38" class="brand-emblem"></div>
+        <div class="brand-mark logo-frame"><img src="/static/kallubi-mark.svg" alt="Kallubi Logo" width="38" height="38" class="brand-emblem"></div>
         <div class="brand-text">
           <div class="brand-title-row">
             <span id="brand-title" class="brand-name">Kallubi <em>AI Hub</em></span>
@@ -76,7 +77,11 @@
       </div>
 
       <nav class="sidebar-nav" role="tablist" aria-label="Bereiche" data-i18n-aria="nav_menu">
-        <button id="tab-btn-cockpit" class="nav-item tab-btn active" role="tab" aria-selected="true" aria-controls="panel-cockpit" data-tab="cockpit" type="button">
+        <button id="tab-btn-b60" class="nav-item tab-btn active" role="tab" aria-selected="true" aria-controls="panel-b60" data-tab="b60" type="button">
+          <svg class="ic" viewBox="0 0 24 24"><path d="M12 3 4 7v5c0 5 3.4 8.3 8 9 4.6-.7 8-4 8-9V7l-8-4Z"/><path d="m9 12 2 2 4-4"/></svg>
+          <span data-b60-i18n="nav">B60 Dashboard</span>
+        </button>
+        <button id="tab-btn-cockpit" class="nav-item tab-btn hidden" role="tab" aria-selected="false" aria-controls="panel-b60" data-tab="cockpit" type="button" hidden aria-hidden="true" tabindex="-1">
           <svg class="ic" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
           <span data-i18n="nav_cockpit">Cockpit</span>
         </button>
@@ -161,8 +166,227 @@
 
     <!-- ==================== MAIN CONTENT AREA ==================== -->
     <main class="main-wrap">
+
+      <!-- ==================== TAB: B60 DASHBOARD (v1.3.0) ==================== -->
+      <section id="panel-b60" class="tab-panel active" role="tabpanel" aria-labelledby="tab-btn-b60">
+        <header class="b60-head">
+          <div>
+            <p class="b60-eyebrow">Kallubi AI Hub <span class="b60-ver">v1.3.0</span></p>
+            <h1 class="b60-title" data-b60-i18n="title">B60 Dashboard</h1>
+          </div>
+          <div class="b60-head-actions">
+            <span class="b60-live" id="b60-live"><i class="b60-live-dot" aria-hidden="true"></i><span data-b60-i18n="live">Live</span><span class="b60-live-int" data-b60-i18n="live_interval">· alle 10 s</span></span>
+            <span id="b60-updated" class="b60-updated">—</span>
+            <button id="b60-refresh" class="b60-refresh-btn" type="button"><span data-b60-i18n="refresh">Aktualisieren</span></button>
+          </div>
+        </header>
+
+        <div id="b60-error" class="b60-banner hidden" role="alert"></div>
+        <div id="b60-root-warning" class="b60-banner warn hidden" role="status"></div>
+
+        <!-- Live Hardware Threshold Alerts Banner (v1.2.0) -->
+        <div id="alerts-banner" class="alerts-banner hidden" role="alert"></div>
+
+        <!-- Empty-state onboarding card (only when 0 services configured) -->
+        <section id="onboarding-card" class="card onboarding-card hidden">
+          <div class="onboard-body">
+            <div>
+              <h3 data-i18n="onboard_title">Noch keine lokalen KI-Werkzeuge erkannt</h3>
+              <p class="card-sub" data-i18n="onboard_sub">Klicke auf „System jetzt scannen“, um lokal laufende Dienste automatisch zu finden, oder lege sie manuell an.</p>
+            </div>
+            <div class="onboard-actions">
+              <button id="btn-onboard-scan" class="btn-gold-sm" type="button" data-i18n="onboard_scan">System jetzt scannen</button>
+              <button id="btn-onboard-settings" class="btn-subtle" type="button" data-i18n="onboard_manual">Manuell in Einstellungen</button>
+            </div>
+          </div>
+        </section>
+
+        <div class="b60-profile-slot" id="b60-profile-slot">
+            <div id="hero-right-profiles" class="profile-switcher hidden" role="group" aria-label="GPU-Profil umschalten" data-i18n-aria="aria_profile_switch"></div>
+        </div>
+
+        <!-- Status-Hero: GPU-Modus, Gesamtstatus, aktive KI-Dienste -->
+        <div class="b60-hero" id="b60-hero">
+          <div class="b60-hero-item" id="b60-stat-gpu">
+            <p class="b60-k" data-b60-i18n="gpu_mode_k">GPU-Modus</p>
+            <p class="b60-hero-main"><span class="b60-mode-badge" id="b60-mode-badge"><i class="b60-dot" id="b60-mode-dot"></i><span id="b60-mode-text">—</span></span></p>
+            <div class="b60-seg" role="group" aria-label="GPU-Modus" data-b60-i18n-aria="mode_title">
+              <button id="b60-mode-llm" type="button" data-mode="llm" data-b60-i18n="mode_llm_short">LLM (xe-serve)</button>
+              <button id="b60-mode-comfy" type="button" data-mode="comfy" data-b60-i18n="mode_img_short">Bild</button>
+            </div>
+            <p id="b60-mode-msg" class="b60-stat-sub" role="status"></p>
+          </div>
+          <div class="b60-hero-item" id="b60-hero-health">
+            <p class="b60-k" data-b60-i18n="health_k">Gesamtstatus</p>
+            <p class="b60-hero-main"><span class="b60-status-pill" id="b60-overall"><i class="b60-dot" id="b60-overall-dot"></i><span id="b60-overall-text">—</span></span></p>
+            <p class="b60-stat-sub" id="b60-overall-sub">—</p>
+          </div>
+          <div class="b60-hero-item" id="b60-hero-svc">
+            <p class="b60-k" data-b60-i18n="ai_svc_k">Dienste aktiv</p>
+            <p class="b60-hero-main b60-hero-num"><span id="b60-ai-count">—</span><span class="b60-hero-den" id="b60-ai-total"></span></p>
+            <div class="b60-bar" aria-hidden="true"><span id="b60-ai-bar"></span></div>
+            <p class="b60-stat-sub" id="b60-ai-sub">—</p>
+          </div>
+        </div>
+
+        <!-- Hardware-Telemetrie -->
+        <div class="b60-section-head">
+          <h2 data-b60-i18n="hw_title">Hardware-Telemetrie</h2>
+          <span class="b60-block-meta" id="b60-uptime">—</span>
+        </div>
+        <div class="b60-hw-grid">
+          <article class="b60-card b60-card-gpu" id="b60-card-gpu">
+            <div class="b60-card-head">
+              <p class="b60-k">GPU</p>
+              <span class="b60-chip" id="b60-gpu-chip">—</span>
+            </div>
+            <h3 class="b60-card-title" id="b60-gpu-name">GPU</h3>
+            <div class="b60-metric-row"><span data-b60-i18n="vram">VRAM</span><strong id="b60-vram-val">—</strong></div>
+            <div class="b60-bar b60-bar-lg" aria-hidden="true"><span id="b60-vram-bar"></span></div>
+            <p class="b60-stat-sub" id="b60-vram-detail">—</p>
+            <div class="b60-metric-row b60-metric-row-2"><span data-b60-i18n="util">Auslastung</span><strong id="b60-util-val">—</strong></div>
+            <div class="b60-bar" aria-hidden="true"><span id="b60-util-bar"></span></div>
+            <div class="b60-kpi-row">
+              <div class="b60-kpi"><span class="b60-kpi-k" data-b60-i18n="temp">Temperatur</span><span class="b60-kpi-v" id="b60-temp-val">—</span><span class="b60-kpi-s" id="b60-temp-state">—</span></div>
+              <div class="b60-kpi"><span class="b60-kpi-k" data-b60-i18n="power">Leistung</span><span class="b60-kpi-v" id="b60-power-val">—</span><span class="b60-kpi-s" id="b60-power-state">—</span></div>
+            </div>
+            <p class="b60-stat-sub b60-gpu-fallback" id="b60-gpu-meta">—</p>
+          </article>
+
+          <article class="b60-card" id="b60-card-sys">
+            <div class="b60-card-head">
+              <p class="b60-k" data-b60-i18n="sys_title">CPU &amp; RAM</p>
+              <span class="b60-chip" id="b60-cpu-chip">—</span>
+            </div>
+            <h3 class="b60-card-title" data-b60-i18n="sys_card">Prozessor &amp; Arbeitsspeicher</h3>
+            <div class="b60-metric-row"><span data-b60-i18n="cpu_load">CPU-Last</span><strong id="b60-cpu-val">—</strong></div>
+            <div class="b60-bar b60-bar-lg" aria-hidden="true"><span id="b60-cpu-bar"></span></div>
+            <p class="b60-stat-sub" id="b60-cpu-detail">—</p>
+            <div class="b60-metric-row b60-metric-row-2"><span data-b60-i18n="ram">RAM</span><strong id="b60-ram-val">—</strong></div>
+            <div class="b60-bar b60-bar-lg" aria-hidden="true"><span id="b60-ram-bar"></span><i class="b60-warn-mark" title="80 %"></i></div>
+            <p class="b60-stat-sub" id="b60-ram-detail">—</p>
+          </article>
+
+          <article class="b60-card" id="b60-stat-disk">
+            <div class="b60-card-head">
+              <p class="b60-k" data-b60-i18n="disk_title">Speicher</p>
+              <span class="b60-chip" id="b60-disk-chip">—</span>
+            </div>
+            <h3 class="b60-card-title" data-b60-i18n="disk_card">Laufwerke</h3>
+            <div class="b60-line-row"><span><span id="b60-m2-mount">/data</span> <small class="b60-disk-note" data-b60-i18n="disk_models_note">Daten &amp; Modelle</small></span><strong id="b60-m2-val">—</strong></div>
+            <div class="b60-bar b60-bar-lg" aria-hidden="true"><span id="b60-m2-bar"></span></div>
+            <p class="b60-stat-sub" id="b60-m2-detail">—</p>
+            <div class="b60-line-row b60-line-row-2"><span data-b60-i18n="disk_root">System /</span><strong id="b60-root-val">—</strong></div>
+            <div class="b60-bar b60-bar-lg root" aria-hidden="true"><span id="b60-root-bar"></span><i class="b60-warn-mark" title="80 %"></i></div>
+            <p class="b60-stat-sub" id="b60-root-detail">—</p>
+          </article>
+        </div>
+
+        <!-- 24h Telemetry History (moved from Cockpit) -->
+        <div class="b60-history-slot">
+          <!-- 24h Telemetry History Chart (v1.2.0) -->
+          <div class="card history-card">
+            <div class="card-head">
+              <div>
+                <h3 class="card-title" data-i18n="history_title">24h Telemetry History</h3>
+                <p class="card-sub" data-i18n="history_sub">GPU/CPU temperature, power draw, RAM &amp; VRAM over time</p>
+              </div>
+              <div class="history-legend">
+                <span class="leg-item leg-gpu"><i class="leg-dot"></i><span data-i18n="history_gpu_temp">GPU °C</span></span>
+                <span class="leg-item leg-cpu"><i class="leg-dot"></i><span data-i18n="history_cpu_temp">CPU °C</span></span>
+                <span class="leg-item leg-ram"><i class="leg-dot"></i><span data-i18n="history_ram_pct">RAM %</span></span>
+                <span class="leg-item leg-vram"><i class="leg-dot"></i><span data-i18n="history_vram_pct">VRAM %</span></span>
+                <span id="history-sample-count" class="count-pill">0</span>
+              </div>
+            </div>
+            <div id="telemetry-chart-wrap" class="telemetry-chart-wrap" aria-label="24h Telemetry Chart" data-i18n-aria="aria_chart_24h"></div>
+          </div>
+        </div>
+
+        <!-- KI-Stack Dienste -->
+        <div class="b60-section-head">
+          <h2 data-b60-i18n="svc_title">KI-Dienste</h2>
+          <span id="b60-svc-count" class="b60-block-meta">—</span>
+        </div>
+        <ul id="b60-services" class="b60-svc-grid"></ul>
+
+        <!-- Bottom grid: Local Models + Security Check -->
+        <div class="b60-bottom-grid" id="b60-bottom-grid">
+        <section class="section-block v12-cockpit-grid b60-models-slot" aria-label="Models and Remote Access" data-i18n-aria="aria_models_remote">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h2 class="card-title" data-i18n="models_title">Local Models &amp; VRAM Check</h2>
+                <p class="card-sub" data-i18n="models_sub">Discovered Ollama, OpenAI-API &amp; GGUF models compared against your GPU VRAM</p>
+              </div>
+              <div class="card-head-actions">
+                <span id="models-vram-pill" class="count-pill">VRAM —</span>
+                <button id="btn-models-refresh" class="btn-subtle btn-sm" type="button" data-i18n="btn_refresh">Refresh</button>
+              </div>
+            </div>
+            <div id="models-list" class="models-list"></div>
+          </div>
+        </section>
+        <!-- Sicherheit -->
+        <section class="b60-card b60-sec-card" id="b60-block-security">
+          <div class="b60-block-head">
+            <h2 data-b60-i18n="sec_title">Sicherheit</h2>
+            <span id="b60-sec-badge" class="b60-block-meta">—</span>
+          </div>
+          <dl class="b60-rows b60-sec-rows b60-sec-grid">
+            <div><dt><i class="b60-dot" id="b60-sec-ssh-dot"></i><span data-b60-i18n="sec_ts_ssh">Tailscale SSH</span></dt><dd id="b60-sec-ssh">—</dd></div>
+            <div><dt><i class="b60-dot" id="b60-sec-fw-dot"></i><span data-b60-i18n="sec_fw">Firewall (UFW)</span></dt><dd id="b60-sec-fw">—</dd></div>
+            <div><dt><i class="b60-dot" id="b60-sec-hub-dot"></i><span data-b60-i18n="sec_hub">Hub-Bindung</span></dt><dd id="b60-sec-hub">—</dd></div>
+            <div><dt><i class="b60-dot" id="b60-sec-wd-dot"></i><span data-b60-i18n="sec_watchdog">Watchdog</span></dt><dd id="b60-sec-wd">—</dd></div>
+          </dl>
+          <details id="b60-ports-details" class="b60-details">
+            <summary><span data-b60-i18n="ports_show">Ports &amp; Details anzeigen</span><span id="b60-sec-ports" class="b60-block-meta"></span></summary>
+            <ul id="b60-listeners" class="b60-port-list"></ul>
+          </details>
+        </section>
+
+        </div>
+
+        <!-- Remote access (Tailscale / WireGuard), kept from Cockpit -->
+        <section class="section-block b60-remote-slot" aria-label="Remote Access">
+          <div class="v12-cockpit-grid b60-remote-grid">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h2 class="card-title" data-i18n="remote_title">Remote Access (Tailscale / WireGuard)</h2>
+                <p class="card-sub" data-i18n="remote_sub">Scan once on your phone to open the Hub securely without open router ports</p>
+              </div>
+              <button id="btn-remote-refresh" class="btn-subtle btn-sm" type="button" data-i18n="btn_refresh">Refresh</button>
+            </div>
+            <div id="remote-badges" class="remote-badges"></div>
+            <div class="remote-body">
+              <div id="remote-qr-box" class="remote-qr-box"></div>
+              <div class="remote-info">
+                <code id="remote-url-text" class="remote-url-code mono">—</code>
+                <p id="remote-hint-text" class="card-sub" data-i18n="remote_none">No Tailscale or WireGuard tunnel detected — showing local LAN address</p>
+                <div class="v11-row">
+                  <button id="btn-remote-copy" class="btn-subtle btn-sm" type="button" data-i18n="remote_copy_url">Copy URL</button>
+                </div>
+              </div>
+            </div>
+          </div>
+          </div>
+        </section>
+
+        <!-- Kallubi Node: dezent, eingeklappt am Seitenende -->
+        <details class="b60-node-foot" id="b60-stat-node">
+          <summary>
+            <i class="b60-dot" id="b60-node-dot"></i>
+            <span class="b60-node-foot-title" data-b60-i18n="node_title">Kallubi Node</span>
+            <span class="b60-node-line"><span id="b60-node-height">—</span><span class="b60-sep">·</span><span id="b60-node-sync">—</span><span class="b60-sep">·</span><span id="b60-node-peers">—</span> <span class="b60-node-peers-lbl" data-b60-i18n="node_peers">Peers</span></span>
+            <span class="b60-node-foot-state" id="b60-node-state">—</span>
+          </summary>
+          <p class="b60-node-foot-detail"><span data-b60-i18n="node_ro">nur lesend</span> · <span id="b60-node-detail">—</span></p>
+        </details>
+      </section>
+
       <!-- ==================== TAB 1: COCKPIT ==================== -->
-      <section id="panel-cockpit" class="tab-panel active" role="tabpanel" aria-labelledby="tab-btn-cockpit">
+      <section id="panel-cockpit" class="tab-panel legacy-cockpit" role="tabpanel" aria-labelledby="tab-btn-cockpit" hidden aria-hidden="true">
         <!-- Compact Flagship Header -->
         <header class="cockpit-header">
           <div class="cockpit-header-left">
@@ -185,7 +409,6 @@
           </div>
 
           <div class="cockpit-header-right">
-            <div id="hero-right-profiles" class="profile-switcher hidden" role="group" aria-label="GPU-Profil umschalten" data-i18n-aria="aria_profile_switch"></div>
             <div id="hero-right-actions" class="header-actions-fallback">
               <button id="hero-btn-scan" class="btn-gold-sm" type="button">
                 <svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
@@ -199,23 +422,6 @@
           </div>
         </header>
 
-
-        <!-- Live Hardware Threshold Alerts Banner (v1.2.0) -->
-        <div id="alerts-banner" class="alerts-banner hidden" role="alert"></div>
-
-        <!-- Empty-state onboarding card (only when 0 services configured) -->
-        <section id="onboarding-card" class="card onboarding-card hidden">
-          <div class="onboard-body">
-            <div>
-              <h3 data-i18n="onboard_title">Noch keine lokalen KI-Werkzeuge erkannt</h3>
-              <p class="card-sub" data-i18n="onboard_sub">Klicke auf „System jetzt scannen“, um lokal laufende Dienste automatisch zu finden, oder lege sie manuell an.</p>
-            </div>
-            <div class="onboard-actions">
-              <button id="btn-onboard-scan" class="btn-gold-sm" type="button" data-i18n="onboard_scan">System jetzt scannen</button>
-              <button id="btn-onboard-settings" class="btn-subtle" type="button" data-i18n="onboard_manual">Manuell in Einstellungen</button>
-            </div>
-          </div>
-        </section>
 
         <!-- ==================== LIVE HARDWARE TELEMETRY ==================== -->
         <section class="section-block" aria-label="Live Hardware-Telemetrie" data-i18n-aria="aria_live_telemetry">
@@ -322,23 +528,6 @@
             </div>
           </div>
 
-          <!-- 24h Telemetry History Chart (v1.2.0) -->
-          <div class="card history-card">
-            <div class="card-head">
-              <div>
-                <h3 class="card-title" data-i18n="history_title">24h Telemetry History</h3>
-                <p class="card-sub" data-i18n="history_sub">GPU/CPU temperature, power draw, RAM &amp; VRAM over time</p>
-              </div>
-              <div class="history-legend">
-                <span class="leg-item leg-gpu"><i class="leg-dot"></i><span data-i18n="history_gpu_temp">GPU °C</span></span>
-                <span class="leg-item leg-cpu"><i class="leg-dot"></i><span data-i18n="history_cpu_temp">CPU °C</span></span>
-                <span class="leg-item leg-ram"><i class="leg-dot"></i><span data-i18n="history_ram_pct">RAM %</span></span>
-                <span class="leg-item leg-vram"><i class="leg-dot"></i><span data-i18n="history_vram_pct">VRAM %</span></span>
-                <span id="history-sample-count" class="count-pill">0</span>
-              </div>
-            </div>
-            <div id="telemetry-chart-wrap" class="telemetry-chart-wrap" aria-label="24h Telemetry Chart" data-i18n-aria="aria_chart_24h"></div>
-          </div>
         </section>
 
         <!-- ==================== SCHNELLSTART ==================== -->
@@ -371,48 +560,11 @@
             <div id="services-list" class="services-list"></div>
           </div>
         </section>
-        <!-- ==================== MODELS & REMOTE ACCESS (v1.2.0) ==================== -->
-        <section class="section-block v12-cockpit-grid" aria-label="Models and Remote Access" data-i18n-aria="aria_models_remote">
-          <div class="card">
-            <div class="card-head">
-              <div>
-                <h2 class="card-title" data-i18n="models_title">Local Models &amp; VRAM Check</h2>
-                <p class="card-sub" data-i18n="models_sub">Discovered Ollama, OpenAI-API &amp; GGUF models compared against your GPU VRAM</p>
-              </div>
-              <div class="card-head-actions">
-                <span id="models-vram-pill" class="count-pill">VRAM —</span>
-                <button id="btn-models-refresh" class="btn-subtle btn-sm" type="button" data-i18n="btn_refresh">Refresh</button>
-              </div>
-            </div>
-            <div id="models-list" class="models-list"></div>
-          </div>
-
-          <div class="card">
-            <div class="card-head">
-              <div>
-                <h2 class="card-title" data-i18n="remote_title">Remote Access (Tailscale / WireGuard)</h2>
-                <p class="card-sub" data-i18n="remote_sub">Scan once on your phone to open the Hub securely without open router ports</p>
-              </div>
-              <button id="btn-remote-refresh" class="btn-subtle btn-sm" type="button" data-i18n="btn_refresh">Refresh</button>
-            </div>
-            <div id="remote-badges" class="remote-badges"></div>
-            <div class="remote-body">
-              <div id="remote-qr-box" class="remote-qr-box"></div>
-              <div class="remote-info">
-                <code id="remote-url-text" class="remote-url-code mono">—</code>
-                <p id="remote-hint-text" class="card-sub" data-i18n="remote_none">No Tailscale or WireGuard tunnel detected — showing local LAN address</p>
-                <div class="v11-row">
-                  <button id="btn-remote-copy" class="btn-subtle btn-sm" type="button" data-i18n="remote_copy_url">Copy URL</button>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
       </section>
 
     <!-- ==================== TAB 2: OPTIONAL WEBHOOK / ASSISTANT ==================== -->
     
-      <!-- ==================== TAB: FILES & LOGS (v1.2.0) ==================== -->
+<!-- ==================== TAB: FILES & LOGS (v1.2.0) ==================== -->
       <section id="panel-files" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-files">
         <div class="v11-grid">
           <div class="card">
@@ -428,7 +580,7 @@
               </div>
             </div>
             <div id="files-upload-bar" class="upload-dropzone">
-              <span id="files-upload-hint" class="card-sub" data-i18n="files_upload_disabled">Uploads &amp; editing are disabled by default. Enable in Settings → Security.</span>
+              <span id="files-upload-hint" class="card-sub" data-i18n="files_upload_disabled">Uploads &amp; editing are disabled by default. Enable in Settings → Advanced Settings.</span>
               <div id="files-upload-controls" class="v11-row hidden">
                 <input id="files-upload-input" type="file" class="hidden">
                 <button id="btn-files-upload" class="btn-gold-sm" type="button" data-i18n="files_upload_btn">Upload File</button>
@@ -763,7 +915,7 @@
             <ul class="help-ul">
               <li data-i18n-html="h5_li1"><b>Open WebUI (Docker) findet Ollama nicht:</b> Der Klassiker! Im Docker-Container zeigt <code>localhost</code> auf den Container selbst. Nutze stattdessen <code>http://host.docker.internal:11434</code> und starte Ollama mit <code>OLLAMA_HOST=0.0.0.0</code>.</li>
               <li data-i18n-html="h5_li2"><b>Kachel zeigt „Pausiert“:</b> Der Dienst gehört zu einem anderen GPU-Profil. Einfach auf die Kachel klicken oder oben im Cockpit umschalten.</li>
-              <li data-i18n-html="h5_li3"><b>Diagnose starten:</b> Im Cockpit auf <b>System-Diagnose</b> klicken – dort siehst du für jeden Dienst die genaue Antwortzeit in Millisekunden und konkrete Lösungstipps.</li>
+              <li data-i18n-html="h5_li3"><b>Diagnose starten:</b> Unter <b>Schnellaktionen</b> auf <b>System-Diagnose</b> klicken – dort siehst du für jeden Dienst die genaue Antwortzeit in Millisekunden und konkrete Lösungstipps.</li>
               <li data-i18n-html="h5_li4"><b>Änderungen erscheinen nach Update nicht:</b> Im Browser einmal <code>Strg + F5</code> drücken, damit der Cache neu lädt.</li>
             </ul>
           </div>
@@ -1278,8 +1430,9 @@
     </div>
   </div>
 
-  <script src="/static/qr.js?v=1.2.0r2"></script>
-  <script src="/static/i18n.js?v=1.2.0r2" defer></script>
-  <script src="/static/app.js?v=1.2.0r2" defer></script>
+  <script src="/static/qr.js?v=1.3.0"></script>
+  <script src="/static/i18n.js?v=1.3.0" defer></script>
+  <script src="/static/app.js?v=1.3.0" defer></script>
+  <script src="/static/b60-dashboard.js?v=1.3.0" defer></script>
 </body>
 </html>

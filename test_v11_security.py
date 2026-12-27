@@ -135,7 +135,7 @@ class TestV11SecurityAndFeatures(unittest.TestCase):
         self.assertEqual(cfg["bind"], "127.0.0.1")
         st, hdrs, data = self._req("GET", "/api/health")
         self.assertEqual(st, 200)
-        self.assertEqual(data["version"], "1.2.0")
+        self.assertEqual(data["version"], "1.3.0")
         self.assertTrue(data["auth_required"])
         self.assertTrue(data["setup_required"])
         self.assertNotIn("hostname", data)

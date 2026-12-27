@@ -141,7 +141,7 @@ class TestUniversalAdapters(unittest.TestCase):
                     with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health", timeout=5) as r:
                         self.assertEqual(r.status, 200)
                         h = json.loads(r.read().decode("utf-8"))
-                        self.assertEqual(h["version"], "1.2.0")
+                        self.assertEqual(h["version"], "1.3.0")
                         self.assertTrue(h["auth_required"])
                     # First-run password setup
                     req = urllib.request.Request(
@@ -159,7 +159,7 @@ class TestUniversalAdapters(unittest.TestCase):
                             self.assertEqual(r.status, 200)
                             data = json.loads(r.read().decode("utf-8"))
                             if ep == "/api/status":
-                                self.assertEqual(data["version"], "1.2.0")
+                                self.assertEqual(data["version"], "1.3.0")
                                 self.assertIn("platform", data)
                                 self.assertIn("network", data)
                                 self.assertEqual(data["network"]["port"], port)
@@ -170,7 +170,7 @@ class TestUniversalAdapters(unittest.TestCase):
                             self.assertEqual(r.status, 200)
                             body = r.read().decode("utf-8", errors="replace")
                             if asset == "/sw.js":
-                                self.assertIn("kallubi-hub-v120r2", body)
+                                self.assertIn("kallubi-hub-v130", body)
                 finally:
                     srv.shutdown()
                     srv.server_close()

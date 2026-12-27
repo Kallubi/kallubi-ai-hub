@@ -17,7 +17,7 @@ try:
         p.terminate()
         print(p.communicate(timeout=10)[0]); sys.exit("server not ready")
     s, b = get("/"); t = b.decode("utf-8", "replace")
-    assert s == 200 and "k-logo.png" in t and ("1GfSE7sTKV5Z5h41fDkWTyVrKtwrzLrqsZ" in t or "Kallubi AI Hub" in t), "index check"
+    assert s == 200 and "kallubi-mark.svg" in t and ("1GfSE7sTKV5Z5h41fDkWTyVrKtwrzLrqsZ" in t or "Kallubi AI Hub" in t), "index check"
     # Since v1.1 all /api endpoints (except /api/health) require login; do the first-run password setup.
     s, b = get("/api/health"); assert s == 200
     req = urllib.request.Request(base + "/api/auth/setup", data=json.dumps({"password": "CiSmokeTestPass!1"}).encode(),
@@ -33,7 +33,7 @@ try:
     for k in ("version", "platform", "os", "hardware", "cpu", "gpu", "ram", "memory", "disk", "disks", "system"):
         if k in st: print(k.upper(), "=", json.dumps(st[k], ensure_ascii=False)[:1500])
     s, b = get("/sw.js"); assert s == 200
-    s, b = get("/static/k-logo.png"); assert s == 200 and b[:8] == b"\x89PNG\r\n\x1a\n", "png"
+    s, b = get("/static/kallubi-mark.svg"); assert s == 200 and b"<svg" in b, "svg"
     print("SMOKE OK")
 finally:
     p.terminate()
